@@ -97,22 +97,41 @@ async function main() {
   }
 
   // 櫃買指數:highlight 按日(已有的略過)
-  for (let d = new Date(start + 'T00:00:00Z'); d <= endD; d = new Date(d.getTime() + 86400e3)) {
-    if ([0, 6].includes(d.getUTCDay())) continue;
-    const date = d.toISOString().slice(0, 10);
-    if (map.get(date)?.otc != null) continue;
+  const fetchOtc = async date => {
     try {
       const j = await fetchJson(`https://www.tpex.org.tw/www/zh-tw/afterTrading/highlight?date=${date.replace(/-/g, '/')}&response=json`);
       const t = (j.tables || [])[0];
       if (t && t.data && t.data.length) {
         const fi = Object.fromEntries(t.fields.map((f, i) => [f, i]));
         const v = num(t.data[0][fi['收市指數']]);
-        if (v) { get(date).otc = v; process.stderr.write(`OTC ${date}: ${v}\n`); }
+        if (v) { get(date).otc = v; process.stderr.write(`OTC ${date}: ${v}\n`); return true; }
       }
+      // 只在 TWSE 已有當天加權指數(=當天有開盤)時才值得提示;週間休市日照常無資料
+      if (map.get(date)?.taiex != null) process.stderr.write(`OTC ${date}: 尚無資料\n`);
     } catch (e) {
       process.stderr.write(`OTC ${date}: ERROR ${e.message}\n`);
     }
+    return false;
+  };
+  for (let d = new Date(start + 'T00:00:00Z'); d <= endD; d = new Date(d.getTime() + 86400e3)) {
+    if ([0, 6].includes(d.getUTCDay())) continue;
+    const date = d.toISOString().slice(0, 10);
+    if (map.get(date)?.otc != null) continue;
+    await fetchOtc(date);
     await sleep(350);
+  }
+
+  // 當天 TWSE 已收盤公布、TPEX 指數卻還沒出(盤後約 14:30~15:30 之間常見):
+  // 等一下再抓,免得寫出只有 taiex 的半列,讓 verify 的 index-covers-report 擋掉整輪
+  const waitMin = parseInt(process.env.OTC_WAIT_MINUTES ?? '20', 10);
+  if (map.get(today)?.taiex != null && map.get(today)?.otc == null && waitMin > 0) {
+    const deadline = Date.now() + waitMin * 60e3;
+    while (Date.now() < deadline) {
+      process.stderr.write(`OTC ${today}: 等待 TPEX 公布(最多 ${waitMin} 分鐘)...\n`);
+      await sleep(60e3);
+      if (await fetchOtc(today)) break;
+    }
+    if (map.get(today)?.otc == null) process.stderr.write(`OTC ${today}: 等待逾時仍無資料\n`);
   }
 
   const rows = [...map.entries()]
