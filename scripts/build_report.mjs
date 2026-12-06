@@ -403,6 +403,10 @@ for (const k of Object.keys(MINL)) {
     i = j + 1;
   }
 }
+// 股期標的(scripts/fetch_futures.mjs 抓 TAIFEX):前端「只看有股期」開關用;檔案缺就全部當沒有,開關會停用
+const FUT_FILE = join(ROOT, 'data', 'stock_futures.json');
+const futures = existsSync(FUT_FILE) ? JSON.parse(readFileSync(FUT_FILE, 'utf8')) : null;
+const futSet = new Set(Object.keys(futures?.stocks || {}));
 const scanStocks = [];
 for (const { id, s, rank } of universe) {
   if (!Object.values(rank).some(x => x >= RANK_MIN)) continue;
@@ -425,10 +429,11 @@ for (const { id, s, rank } of universe) {
     to20: +(s.to.slice(-20).reduce((a, x) => a + x, 0) / Math.min(20, s.to.length) / 1e8).toFixed(2),   // 量縮日當日額偏低,用 20 日均
     ...Object.fromEntries(METRICS.map(k => [k, m[k] == null ? null : +m[k].toFixed(2)])),
     spark,
+    ...(futSet.has(id) ? { fut: 1 } : {}),
   });
 }
 writeFileSync(join(ROOT, 'docs', 'scanner.js'),
-  'window.SCANNER=' + JSON.stringify({ date: latestDate, universe: universe.length, stocks: scanStocks }) + ';', 'utf8');
+  'window.SCANNER=' + JSON.stringify({ date: latestDate, universe: universe.length, futUpdated: futures?.updated ?? null, futCount: futSet.size, stocks: scanStocks }) + ';', 'utf8');
 
 // ---------- docs/trails.js(動能散點軌跡:近 130 個保留日) ----------
 // m3/w1:每一點 = 那天跑報表會得到的值(成分股當天有成交才計、權重 = 當天成交金額占比、基準日同
