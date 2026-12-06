@@ -39,6 +39,12 @@ jobs:
       - name: Fetch market indices
         run: node scripts/fetch_index.mjs
 
+      # 股期標的(掃描頁「只看有股期」開關)。次要資料:腳本本身抓失敗就沿用舊檔 exit 0,
+      # continue-on-error 再多一層保險,不讓它擋每日報表
+      - name: Fetch stock futures list
+        continue-on-error: true
+        run: node scripts/fetch_futures.mjs
+
       - name: Build report
         run: node scripts/build_report.mjs
 

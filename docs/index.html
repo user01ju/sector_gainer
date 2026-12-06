@@ -93,6 +93,7 @@
   .sc-drow svg { width:100%; height:44px; display:block; }
   @media (max-width:600px) { .sc-drow { grid-template-columns:minmax(0,1fr); } }
   .tagcell { color:var(--text2); font-size:11.5px; max-width:230px; overflow:hidden; text-overflow:ellipsis; }
+  .futb { display:inline-block; font-size:10.5px; line-height:1; padding:2px 3px; border:1px solid var(--text2); border-radius:3px; color:var(--text2); vertical-align:1px; }
   .gloss { margin:0 16px 40px; border-top:1px solid var(--border); padding-top:10px; }
   .gloss > summary { cursor:pointer; color:var(--text2); font-size:12.5px; padding:4px 0; user-select:none; list-style:none; }
   .gloss > summary::before { content:"▸ "; }
@@ -226,6 +227,7 @@
     <label class="filt">Rank ≥ <input type="number" id="scRank" value="97" min="95" step="0.5" style="width:50px">%</label>
     <label class="filt">20日均量 ≥ <input type="number" id="scVol" value="1" step="0.5" style="width:46px">億</label>
     <label class="filt">ADR ≥ <input type="number" id="scAdr" value="5" step="0.5" style="width:48px">%</label>
+    <label class="filt" id="scFutLbl" title="只留期交所股票期貨標的(上市/上櫃普通股)。有股期的多是大型高流動性股,會砍掉大部分中小型飆股"><input type="checkbox" id="scFut"> 只看有股期</label>
     <span class="sub" id="scanCount" style="font-weight:600;"></span>
   </div>
   <div class="tbl-wrap">
@@ -904,6 +906,9 @@ for (const x of SC) {
   x.secObj = R.sectors.find(s => s.name === x.sec && s.stocks.some(st => st.id === x.id));
   x.rank = x.rank || {};
 }
+// 股期清單沒抓到(舊的 scanner.js / data/stock_futures.json 不存在)就停用開關,免得勾了變 0 檔
+if (!(window.SCANNER || {}).futCount) { document.getElementById('scFut').disabled = true; document.getElementById('scFutLbl').title = '股期標的清單未載入'; }
+else document.getElementById('scFutLbl').title += '(清單更新 ' + window.SCANNER.futUpdated + ',' + window.SCANNER.futCount + ' 檔)';
 let scanSortKey = 'rk', scanSortDir = -1;   // rk = 所選動能組的 Rank
 const scanVal = id => +document.getElementById(id).value;
 function updateScanMarks() {
@@ -916,10 +921,11 @@ function renderScan() {
   updateScanMarks();
   const q = document.getElementById('search').value.trim().toLowerCase();
   const MK = document.getElementById('scGrp').value, RK = scanVal('scRank'), VOL = scanVal('scVol'), ADR = scanVal('scAdr');
+  const FUT = document.getElementById('scFut').checked;
   const val = (x, k) => k === 'rk' ? x.rank[MK] : x[k];
   const rows = SC.filter(x => {
     if (q && !(x.id.includes(q) || x.name.toLowerCase().includes(q) || x.sec.toLowerCase().includes(q))) return false;
-    return x.rank[MK] >= RK && x.adr >= ADR && x.to20 >= VOL;
+    return x.rank[MK] >= RK && x.adr >= ADR && x.to20 >= VOL && (!FUT || x.fut);
   });
   rows.sort((a, b) => {
     const va = val(a, scanSortKey), vb = val(b, scanSortKey);
@@ -937,7 +943,7 @@ function renderScan() {
       tg.slice(0, 2).map(t => t.name + thRot.badge(t)).join('・') + (tg.length > 2 ? ' +' + (tg.length - 2) : '') + '</td>';
   };
   document.querySelector('#scanTbl tbody').innerHTML = rows.map(x =>
-    '<tr><td>' + x.id + ' ' + x.name + '</td>' +
+    '<tr><td>' + x.id + ' ' + x.name + (x.fut ? ' <span class="futb" title="有股票期貨">期</span>' : '') + '</td>' +
       '<td>' + x.sec + (x.secObj ? SEC_ROT.badge(x.secObj) : '') + '</td>' +
       tagCell(x) +
       '<td class="num" title="' + Object.entries(x.rank).map(([k, r]) => k + ' Rank ' + (r ?? '--') + '%').join('&#10;') + '">' +
