@@ -287,12 +287,15 @@ const bAbove = new Array(nK).fill(0), bDenom = new Array(nK).fill(0);
 const bNh = new Array(nK).fill(0), bNl = new Array(nK).fill(0);
 const memberIds = new Set();
 for (const c of categories) for (const st of c.stocks) memberIds.add(st.id);
+// 等權指數:每日把成分股還原報酬簡單平均(日調整)。掛牌前 5 日無漲跌幅限制的新股不計,避免單日 +300% 拉歪平均
+const ewSum = new Array(nK).fill(0), ewCnt = new Array(nK).fill(0);
 for (const [id, s] of series) {
   if (!memberIds.has(id)) continue;
   const cum = s.cum, pos = s.pos;
   let sum20 = 0;
   for (let j = 0; j < cum.length; j++) {
     const ord = keptOrd[pos[j]];
+    if (j >= 1 && !(s.pos[0] > 0 && j < 5)) { ewSum[ord] += cum[j] / cum[j - 1] - 1; ewCnt[ord]++; }
     sum20 += cum[j];
     if (j >= 20) sum20 -= cum[j - 20];
     if (j >= 19) { bDenom[ord]++; if (cum[j] > sum20 / 20) bAbove[ord]++; }
@@ -303,10 +306,21 @@ for (const [id, s] of series) {
     }
   }
 }
+const ewChain = []; { let v = 100; for (let i = 0; i < nK; i++) { if (ewCnt[i] > 0) v *= 1 + ewSum[i] / ewCnt[i]; ewChain.push(+v.toFixed(2)); } }
+// 加權報酬指數(含息)對齊主軸,與還原權息的等權指數同口徑;缺值 null
+const trByDate = new Map();
+{
+  const trFile = join(ROOT, 'data', 'taiex_tr.csv');
+  if (existsSync(trFile)) for (const l of readFileSync(trFile, 'utf8').split('\n').slice(1)) {
+    const [d, v] = l.split(','); if (d && +v > 0) trByDate.set(d, +v);
+  }
+}
 const bCut = Math.max(0, nK - 250);
 const lastK = nK - 1;
 const breadth = {
   dates: keptDates.slice(bCut),
+  ew: ewChain.slice(bCut),
+  tr: keptDates.slice(bCut).map(d => trByDate.get(d) ?? null),
   above20: bAbove.slice(bCut).map((v, i) => bDenom[bCut + i] ? +(v / bDenom[bCut + i] * 100).toFixed(1) : null),
   net: bNh.slice(bCut).map((v, i) => v - bNl[bCut + i]),
   lastAbove: bAbove[lastK], lastDenom: bDenom[lastK], lastNh: bNh[lastK], lastNl: bNl[lastK],

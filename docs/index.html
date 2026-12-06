@@ -1087,6 +1087,26 @@ function renderTrend() {
     const sig = breadthSignals(b0.above20, (m0.taiex || {}).close || []);
     const off = b0.dates.length - b.dates.length;
     const last = arr => arr.length ? '最近 ' + b0.dates[arr[arr.length - 1]] : '近一年無';
+    // 等權 vs 加權(報酬指數,含息,與還原權息的等權同口徑),都以所選範圍起點 = 100
+    if (b0.ew && b0.tr) {
+      const ew = cut(b0.ew), tr = cut(b0.tr);
+      const i0 = tr.findIndex((v, i) => v != null && ew[i] != null);
+      if (i0 >= 0) {
+        const rb = (arr) => arr.map(v => v == null ? null : +(v / arr[i0] * 100).toFixed(2));
+        const ewR = rb(ew), trR = rb(tr);
+        const rel = ewR.map((v, i) => v != null && trR[i] != null ? +(v / trR[i] * 100).toFixed(2) : null);
+        const ma = rel.map((_, i) => i >= 19 && rel.slice(i - 19, i + 1).every(v => v != null) ? +(rel.slice(i - 19, i + 1).reduce((x, y) => x + y, 0) / 20).toFixed(2) : null);
+        const lastEw = ewR[ewR.length - 1], lastTr = trR[trR.length - 1], lastRel = rel[rel.length - 1];
+        h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">等權 <b>' + (lastEw - 100 >= 0 ? '+' : '') + (lastEw - 100).toFixed(1) + '%</b> vs 加權報酬 <b>' + (lastTr - 100 >= 0 ? '+' : '') + (lastTr - 100).toFixed(1) + '%</b>(區間起點 = 100)'
+          + '<br>等權 / 加權 = <b>' + lastRel + '</b>,' + (ma[ma.length - 1] != null ? (lastRel >= ma[ma.length - 1] ? '在 20 日均線上(中小型股相對較強)' : '在 20 日均線下(權值股相對較強,中小型股落後)') : '')
+          + '<br><span style="color:var(--text2)">等權 = 全市場上市櫃每檔日報酬簡單平均(還原權息);小型股成交跳動會墊高絕對水準,看相對方向即可。</span></p>';
+        h += lineChart('等權 vs 加權報酬指數(起點 = 100)', b.dates,
+          [{ vals: trR, color: '#ff9800', w: 1.4, label: '加權報酬' }, { vals: ewR, color: '#26a69a', w: 1.4, label: '等權' }]);
+        h += lineChart('等權 / 加權 相對強弱(上升 = 中小型股跑贏權值股,灰線 = 20 日均線)', b.dates,
+          [{ vals: rel, color: '#2962ff', w: 1.4, label: '' }, { vals: ma, color: '#888', label: '' }], { refline: [{ v: 100, label: '起點' }] });
+        lines.push({ label: '等權', vals: ewR, fmt: v => v.toFixed(1) }, { label: '加權報酬', vals: trR, fmt: v => v.toFixed(1) }, { label: '等權/加權', vals: rel, fmt: v => v.toFixed(1) });
+      }
+    }
     h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">&gt;20MA 目前 <b>' + cur + '%</b>,近一年第 ' + rank + ' 百分位(P10 ' + P(0.1) + ' / P50 ' + P(0.5) + ' / P90 ' + P(0.9) + ')→ <b>' + zone + '</b>'
       + '<br>🟢 <b>推力</b>(急反彈:10 日內從 &lt;20% 衝到 &gt;70%)· ' + (sig.thrust.length ? last(sig.thrust) : '近一年未觸發')
       + (sig.armThrust != null ? '<br>　→ <b>前置條件成立</b>:近 10 日最低 ' + sig.armThrust + '%(已 &lt;20%),等比例衝破 70% 就觸發' : '<br>　→ 前置條件未成立:近 10 日最低未 &lt;20%')
