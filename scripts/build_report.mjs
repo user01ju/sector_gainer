@@ -379,6 +379,23 @@ const mrByDate = new Map();
     if (tl > 0 && ol > 0) mrByDate.set(d, { all: +((tm + om) / (tl + ol) * 100).toFixed(1), twse: +(tm / tl * 100).toFixed(1), tpex: +(om / ol * 100).toFixed(1), final: c[5] === '1' });
   }
 }
+// 臺指選擇權波動率指數 VIXTWN(data/vix.csv;期交所只留 4 個月,歷史靠每日累積,有缺口)+ 加權 20 日實現波動率(年化 %)對照
+const vixByDate = new Map(), rvByDate = new Map();
+{
+  const f = join(ROOT, 'data', 'vix.csv');
+  if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n').slice(1)) {
+    const [d, v] = l.trim().split(','); if (d && +v > 0) vixByDate.set(d, +v);
+  }
+  const mf = join(ROOT, 'data', 'market_index.csv');
+  if (vixByDate.size && existsSync(mf)) {
+    const px = readFileSync(mf, 'utf8').split('\n').slice(1).map(l => l.split(',')).filter(r => r[0] && +r[1] > 0);
+    const lr = px.map((r, i) => (i ? Math.log(r[1] / px[i - 1][1]) : null));
+    for (let i = 20; i < px.length; i++) {
+      const w = lr.slice(i - 19, i + 1), m = w.reduce((a, b) => a + b, 0) / 20;
+      rvByDate.set(px[i][0], +(Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / 19 * 252) * 100).toFixed(2));
+    }
+  }
+}
 const bCut = Math.max(0, nK - 250);
 const lastK = nK - 1;
 const breadth = {
@@ -387,6 +404,8 @@ const breadth = {
   tr: keptDates.slice(bCut).map(d => trByDate.get(d) ?? null),
   mr: mrByDate.size ? keptDates.slice(bCut).map(d => mrByDate.get(d)?.all ?? null) : null,
   mrLast: mrByDate.size ? (() => { const d = keptDates.slice(bCut).filter(x => mrByDate.has(x)).pop(); return d ? { date: d, ...mrByDate.get(d) } : null; })() : null,
+  vix: vixByDate.size ? keptDates.slice(bCut).map(d => vixByDate.get(d) ?? null) : null,
+  rv20: vixByDate.size ? keptDates.slice(bCut).map(d => rvByDate.get(d) ?? null) : null,
   ar: arVal.slice(bCut), arMeta: { n: arSec.length, k: arK, win: AR_WIN },
   fnet: oiByDate.size ? keptDates.slice(bCut).map(d => oiByDate.get(d) ?? null) : null,
   above20: bAbove.slice(bCut).map((v, i) => bDenom[bCut + i] ? +(v / bDenom[bCut + i] * 100).toFixed(1) : null),

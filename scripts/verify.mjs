@@ -596,6 +596,17 @@ function checkForeignOi() {
   return ['PASS', `foreign_tx_oi.csv ${rows.length} 日,最新 ${last} 與報表日同步,每列淨額 = 多 - 空`];
 }
 
+// VIXTWN 次要資料:數值合理性已在 fetch_vix.mjs 擋掉(不合理不寫檔),這裡只看新鮮度,落後 / 沒檔給 WARN。
+function checkVix() {
+  const p = join(ROOT, 'data', 'vix.csv');
+  if (!existsSync(p)) return ['WARN', 'data/vix.csv 不存在(fetch_vix.mjs 沒跑過?),市場趨勢頁不顯示 VIXTWN'];
+  const rows = splitCsv(p).slice(1).map(l => l.split(',')).filter(r => ISO.test(r[0]));
+  if (!rows.length) return ['FAIL', 'vix.csv 沒有資料列'];
+  const last = rows.map(r => r[0]).sort().pop();
+  if (last < ctx.report.date) return ['WARN', `vix.csv 只到 ${last},報表日 ${ctx.report.date}(期交所尚未公布或抓取失敗)`];
+  return ['PASS', `vix.csv ${rows.length} 日,最新 ${last} 與報表日同步`];
+}
+
 // 融資維持率(民間算法)是次要資料:落後 / 沒檔只給 WARN(圖沿用舊值或不顯示)。
 // 數值不合理(維持率 < 90% 或 > 300%、融資金額 <= 0)代表解析錯欄位或收盤價對不上 → FAIL。
 function checkMarginRatio() {
@@ -740,6 +751,7 @@ const TIER_A = [
   ['market-index-integrity', checkMarketIndexIntegrity],
   ['index-covers-report', checkIndexCoversReport],
   ['foreign-oi-fresh', checkForeignOi],
+  ['vix-fresh', checkVix],
   ['margin-ratio-sane', checkMarginRatio],
   ['exrights-integrity', checkExrightsIntegrity],
   ['exrights-date-has-daily', checkExrightsDateHasDaily],

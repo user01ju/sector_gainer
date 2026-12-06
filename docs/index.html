@@ -1020,9 +1020,13 @@ function lineChart(title, dates, seriesArr, opts = {}) {
       g += '<line x1="' + M.l + '" x2="' + (W - M.r) + '" y1="' + y0 + '" y2="' + y0 + '" stroke="' + TH.zero + '" stroke-dasharray="2 3"/>';
     }
     for (const s of seriesArr) {
-      const pts = [];
-      for (let i = 0; i < n; i++) if (s.vals[i] != null) pts.push(X(i).toFixed(1) + ',' + Y(s.vals[i]).toFixed(1));
-      g += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + s.color + '" stroke-width="' + (s.w || 1.2) + '"' + (s.dash ? ' stroke-dasharray="' + s.dash + '"' : '') + '/>';
+      // opts.gaps:null 處斷線(資料有長缺口時不畫假連線)
+      const segs = [[]];
+      for (let i = 0; i < n; i++) {
+        if (s.vals[i] != null) segs[segs.length - 1].push(X(i).toFixed(1) + ',' + Y(s.vals[i]).toFixed(1));
+        else if (opts.gaps && segs[segs.length - 1].length) segs.push([]);
+      }
+      for (const pts of segs) if (pts.length) g += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + s.color + '" stroke-width="' + (s.w || 1.2) + '"' + (s.dash ? ' stroke-dasharray="' + s.dash + '"' : '') + '/>';
     }
     // 訊號點:標在第一條序列上
     for (const mk of opts.marks || []) {
@@ -1156,6 +1160,25 @@ function renderTrend() {
       h += lineChart('Absorption ratio %(' + M.n + ' 類股 · ' + M.win + ' 日 · 前 ' + M.k + ' 主成分,虛線 = 近一年均值)', b.dates,
         [{ vals: ar, color: '#795548', w: 1.4, label: '' }], { refline: [{ v: +mu.toFixed(1), label: '均值' }] });
       lines.push({ label: 'Absorption', vals: ar, fmt: v => v + '%' });
+    }
+    // 臺指選擇權波動率指數(VIXTWN,CBOE VIX 公式)vs 加權 20 日實現波動率;期交所只留 4 個月,歷史有缺口
+    if (b0.vix && b0.vix.some(v => v != null)) {
+      const all = b0.vix, vx = cut(all), rv = cut(b0.rv20);
+      const li = all.findLastIndex(v => v != null), cur = all[li], rvc = b0.rv20[li];
+      const vals = all.filter(v => v != null).sort((x, y) => x - y);
+      const pctl = Math.round(vals.filter(v => v <= cur).length / vals.length * 100);
+      const q = p => vals[Math.floor((vals.length - 1) * p)];
+      const chg = n => all[li - n] != null ? +(cur - all[li - n]).toFixed(2) : null;
+      const sg = v => v == null ? '--' : (v > 0 ? '+' : '') + v;
+      const first = b0.dates[all.findIndex(v => v != null)];
+      h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">VIXTWN <b>' + cur + '</b>(' + b0.dates[li] + '),5 日 ' + sg(chg(5)) + ' · 20 日 ' + sg(chg(20))
+        + ';加權 20 日實現波動率 ' + (rvc ?? '--') + (rvc != null ? ',隱含 − 實現 = <b>' + sg(+(cur - rvc).toFixed(1)) + '</b>(正 = 選擇權買方付溢價避險,負 = 實際波動比市場預期大)' : '')
+        + '<br>可得 ' + vals.length + ' 日(' + first + ' 起,有缺口)範圍 ' + vals[0] + ' ~ ' + vals[vals.length - 1] + ',目前第 ' + pctl + ' 百分位'
+        + '<br><span style="color:var(--text2)">期交所以 CBOE VIX 公式從臺指選擇權報價算出的 30 天隱含波動率(年化 %)。期交所只保留最近 4 個月檔案,歷史靠每日累積、2026-05~08 缺;百分位樣本少,參考就好。未回測過 edge,僅供對照。</span></p>';
+      h += lineChart('VIXTWN vs 加權 20 日實現波動率 %(虛線 = 可得樣本 P10/P50/P90)', b.dates,
+        [{ vals: vx, color: '#f44336', w: 1.4, label: 'VIXTWN' }, { vals: rv, color: '#888', label: '實現波動' }],
+        { gaps: true, refline: [{ v: q(0.1), label: 'P10' }, { v: q(0.5), label: 'P50' }, { v: q(0.9), label: 'P90' }] });
+      lines.push({ label: 'VIXTWN', vals: vx, fmt: v => '' + v }, { label: '實現波動20', vals: rv, fmt: v => '' + v });
     }
     h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">&gt;20MA 目前 <b>' + cur + '%</b>,近一年第 ' + rank + ' 百分位(P10 ' + P(0.1) + ' / P50 ' + P(0.5) + ' / P90 ' + P(0.9) + ')→ <b>' + zone + '</b>'
       + '<br>🟢 <b>推力</b>(急反彈:10 日內從 &lt;20% 衝到 &gt;70%)· ' + (sig.thrust.length ? last(sig.thrust) : '近一年未觸發')

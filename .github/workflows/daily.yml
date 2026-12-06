@@ -55,6 +55,11 @@ jobs:
         continue-on-error: true
         run: node scripts/fetch_margin.mjs
 
+      # 臺指選擇權波動率指數(市場趨勢頁)。期交所只留 4 個月,每天抓當月 + 前 3 月合併累積;次要資料,失敗沿用舊檔
+      - name: Fetch VIXTWN
+        continue-on-error: true
+        run: node scripts/fetch_vix.mjs
+
       - name: Build report
         run: node scripts/build_report.mjs
 
