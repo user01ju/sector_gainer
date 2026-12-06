@@ -352,6 +352,7 @@ function checkReportSchema() {
       problems.push(`breadth 陣列長度不一致 dates=${b.dates.length} above20=${b.above20?.length} net=${b.net?.length}`);
     if (b.ew?.length !== b.dates.length || b.tr?.length !== b.dates.length)
       problems.push(`breadth.ew/tr 長度不一致 dates=${b.dates.length} ew=${b.ew?.length} tr=${b.tr?.length}`);
+    if (b.rev && b.rev.pos3?.length !== b.dates.length) problems.push(`breadth.rev.pos3 長度 ${b.rev.pos3?.length} != dates ${b.dates.length}`);
     if (b.ar?.length !== b.dates.length || b.ar[b.ar.length - 1] == null || b.ar.some(v => v != null && !(v > 0 && v <= 100)))
       problems.push(`breadth.ar 長度不一致、最後一日缺值或超出 (0,100] (len=${b.ar?.length} last=${b.ar?.[b.ar.length - 1]})`);
     if (b.dates[b.dates.length - 1] !== r.date) problems.push(`breadth 最後日期 ${b.dates[b.dates.length - 1]} != report date ${r.date}`);
@@ -596,12 +597,30 @@ function checkForeignOi() {
   return ['PASS', `foreign_tx_oi.csv ${rows.length} 日,最新 ${last} 與報表日同步,每列淨額 = 多 - 空`];
 }
 
-// VIXTWN 次要資料:數值合理性已在 fetch_vix.mjs 擋掉(不合理不寫檔),這裡只看新鮮度,落後 / 沒檔給 WARN。
+// 月營收(市場趨勢頁 YoY 廣度)次要資料:OpenAPI 約次月 17 日才出表,最新月份落後預期給 WARN;
+// 最新月份公司數 < 1500(上市+上櫃約 1980 家)代表只抓到單邊或解析錯 → FAIL。
+function checkRevenue() {
+  const p = join(ROOT, 'data', 'revenue_monthly.csv');
+  if (!existsSync(p)) return ['WARN', 'data/revenue_monthly.csv 不存在(fetch_revenue.mjs 沒跑過?),市場趨勢頁不顯示營收廣度'];
+  const cnt = new Map();
+  for (const l of splitCsv(p).slice(1)) { const ym = l.slice(0, 7); if (/^\d{4}-\d{2}$/.test(ym)) cnt.set(ym, (cnt.get(ym) || 0) + 1); }
+  if (!cnt.size) return ['FAIL', 'revenue_monthly.csv 沒有資料列'];
+  const last = [...cnt.keys()].sort().pop(), n = cnt.get(last);
+  if (n < 1500) return ['FAIL', `revenue_monthly.csv ${last} 只有 ${n} 家(<1500),疑似只抓到單邊市場或解析錯`];
+  const [y, m, d] = ctx.report.date.split('-').map(Number), t = y * 12 + m - 1 - (d >= 18 ? 1 : 2);
+  const expect = `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`;
+  if (last < expect) return ['WARN', `revenue_monthly.csv 最新 ${last},報表日 ${ctx.report.date} 應已有 ${expect}(OpenAPI 尚未出表或抓取失敗)`];
+  return ['PASS', `revenue_monthly.csv ${cnt.size} 個月,最新 ${last} ${n} 家`];
+}
+
+// VIXTWN 次要資料:落後 / 沒檔給 WARN;數值超出 (1,200) 或日期晚於報表日 FAIL(fetch 端也擋,這裡再驗一次)。
 function checkVix() {
   const p = join(ROOT, 'data', 'vix.csv');
   if (!existsSync(p)) return ['WARN', 'data/vix.csv 不存在(fetch_vix.mjs 沒跑過?),市場趨勢頁不顯示 VIXTWN'];
   const rows = splitCsv(p).slice(1).map(l => l.split(',')).filter(r => ISO.test(r[0]));
   if (!rows.length) return ['FAIL', 'vix.csv 沒有資料列'];
+  const bad = rows.find(r => !(+r[1] > 1 && +r[1] < 200) || r[0] > ctx.report.date);
+  if (bad) return ['FAIL', `vix.csv ${bad[0]} 值 ${bad[1]} 不合理或日期晚於報表日`];
   const last = rows.map(r => r[0]).sort().pop();
   if (last < ctx.report.date) return ['WARN', `vix.csv 只到 ${last},報表日 ${ctx.report.date}(期交所尚未公布或抓取失敗)`];
   return ['PASS', `vix.csv ${rows.length} 日,最新 ${last} 與報表日同步`];
@@ -752,6 +771,7 @@ const TIER_A = [
   ['index-covers-report', checkIndexCoversReport],
   ['foreign-oi-fresh', checkForeignOi],
   ['vix-fresh', checkVix],
+  ['revenue-fresh', checkRevenue],
   ['margin-ratio-sane', checkMarginRatio],
   ['exrights-integrity', checkExrightsIntegrity],
   ['exrights-date-has-daily', checkExrightsDateHasDaily],

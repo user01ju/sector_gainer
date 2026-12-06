@@ -396,6 +396,35 @@ const vixByDate = new Map(), rvByDate = new Map();
     }
   }
 }
+// 月營收 YoY 廣度(data/revenue_monthly.csv):單月 YoY>0 比例、近 3 月合計 YoY>0 比例(平滑春節錯月)、3M YoY 中位數。
+// 申報期限次月 10 日 → 某月的值從次月 11 日起才出現在日線軸上(階梯)
+let revMonths = null;
+{
+  const f = join(ROOT, 'data', 'revenue_monthly.csv');
+  if (existsSync(f)) {
+    const byYm = new Map();
+    for (const l of readFileSync(f, 'utf8').split('\n').slice(1)) {
+      const [ym, id, r, ly] = l.trim().split(','); if (!ym || !id) continue;
+      if (!byYm.has(ym)) byYm.set(ym, new Map());
+      byYm.get(ym).set(id, [+r, ly === '' ? null : +ly]);
+    }
+    const yms = [...byYm.keys()].sort(), med = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
+    revMonths = yms.map((ym, i) => {
+      const cur = byYm.get(ym), y1 = [], y3 = [];
+      for (const [id, [r, ly]] of cur) {
+        if (ly > 0) y1.push(r / ly - 1);
+        if (i < 2) continue;
+        let rs = 0, ls = 0, ok = true;
+        for (const k of [0, 1, 2]) { const v = byYm.get(yms[i - k]).get(id); if (!v || !(v[1] > 0)) { ok = false; break; } rs += v[0]; ls += v[1]; }
+        if (ok) y3.push(rs / ls - 1);
+      }
+      const pct = a => (a.length >= 500 ? +(a.filter(v => v > 0).length / a.length * 100).toFixed(1) : null);
+      const [y, m] = ym.split('-').map(Number), nx = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+      return { ym, avail: `${nx}-11`, n1: y1.length, pos1: pct(y1), n3: y3.length, pos3: pct(y3), med3: y3.length >= 500 ? +(med(y3) * 100).toFixed(1) : null };
+    });
+  }
+}
+const revOn = (d, k) => { let v = null; for (const m of revMonths) if (m.avail <= d) v = m[k]; return v; };
 const bCut = Math.max(0, nK - 250);
 const lastK = nK - 1;
 const breadth = {
@@ -404,6 +433,7 @@ const breadth = {
   tr: keptDates.slice(bCut).map(d => trByDate.get(d) ?? null),
   mr: mrByDate.size ? keptDates.slice(bCut).map(d => mrByDate.get(d)?.all ?? null) : null,
   mrLast: mrByDate.size ? (() => { const d = keptDates.slice(bCut).filter(x => mrByDate.has(x)).pop(); return d ? { date: d, ...mrByDate.get(d) } : null; })() : null,
+  rev: revMonths ? { months: revMonths.slice(-25), pos3: keptDates.slice(bCut).map(d => revOn(d, 'pos3')), pos1: keptDates.slice(bCut).map(d => revOn(d, 'pos1')) } : null,
   vix: vixByDate.size ? keptDates.slice(bCut).map(d => vixByDate.get(d) ?? null) : null,
   rv20: vixByDate.size ? keptDates.slice(bCut).map(d => rvByDate.get(d) ?? null) : null,
   ar: arVal.slice(bCut), arMeta: { n: arSec.length, k: arK, win: AR_WIN },

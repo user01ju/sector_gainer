@@ -1161,6 +1161,18 @@ function renderTrend() {
         [{ vals: ar, color: '#795548', w: 1.4, label: '' }], { refline: [{ v: +mu.toFixed(1), label: '均值' }] });
       lines.push({ label: 'Absorption', vals: ar, fmt: v => v + '%' });
     }
+    // 月營收 YoY 廣度:基本面面的廣度(營收比去年好的公司比例),階梯 = 申報期限次月 10 日後才更新
+    if (b0.rev && b0.rev.months.length) {
+      const M = b0.rev.months.filter(m => m.pos3 != null), L = M[M.length - 1], P3 = M[M.length - 4];
+      const sg = v => v == null ? '--' : (v > 0 ? '+' : '') + v;
+      const rng = M.map(m => m.pos3), med = M.map(m => m.med3);
+      h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">月營收 YoY 廣度(' + L.ym + ',' + L.n3 + ' 家):近 3 月合計 YoY &gt; 0 的公司 <b>' + L.pos3 + '%</b>(3 個月前 ' + (P3 ? P3.pos3 : '--') + '%),單月 ' + (L.pos1 ?? '--') + '%;3M YoY 中位數 <b>' + sg(L.med3) + '%</b>'
+        + '<br>近 ' + M.length + ' 個月範圍 ' + Math.min(...rng) + ' ~ ' + Math.max(...rng) + '%,中位數 YoY ' + Math.min(...med) + ' ~ ' + Math.max(...med) + '%'
+        + '<br><span style="color:var(--text2)">上市櫃 4 碼公司月營收(TWSE/TPEX OpenAPI,去年同月用官方值);3 月合計用來平滑春節錯月。某月的值在次月 10 日申報期限後才更新(階梯)。只含現存公司(倖存者偏差);未回測過 edge,僅供對照。</span></p>';
+      h += lineChart('月營收 YoY &gt; 0 公司比例 %(紅 = 近 3 月合計,灰 = 單月,虛線 = 50%)', b.dates,
+        [{ vals: cut(b0.rev.pos3), color: '#ff7043', w: 1.6, label: '3M' }, { vals: cut(b0.rev.pos1), color: '#888', label: '單月' }], { refline: [{ v: 50, label: '50' }] });
+      lines.push({ label: '營收廣度3M', vals: cut(b0.rev.pos3), fmt: v => v + '%' });
+    }
     // 臺指選擇權波動率指數(VIXTWN,CBOE VIX 公式)vs 加權 20 日實現波動率;期交所只留 4 個月,歷史有缺口
     if (b0.vix && b0.vix.some(v => v != null)) {
       const all = b0.vix, vx = cut(all), rv = cut(b0.rv20);

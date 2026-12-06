@@ -60,6 +60,11 @@ jobs:
         continue-on-error: true
         run: node scripts/fetch_vix.mjs
 
+      # 上市櫃月營收(市場趨勢頁 YoY 廣度)。OpenAPI 只給最新一個月,每天抓、同月覆蓋;次要資料,失敗沿用舊檔
+      - name: Fetch monthly revenue
+        continue-on-error: true
+        run: node scripts/fetch_revenue.mjs
+
       - name: Build report
         run: node scripts/build_report.mjs
 

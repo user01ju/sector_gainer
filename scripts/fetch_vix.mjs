@@ -10,6 +10,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'data', 'vix.csv');
+const TODAY = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);   // 台北日期
 const BASE = 'https://www.taifex.com.tw/file/taifex/Dailydownload/vix/log2data/';
 
 async function fetchMonth(url) {
@@ -17,11 +18,11 @@ async function fetchMonth(url) {
   if (res.status !== 200) return null;                       // 不存在的月份回 302
   const out = [];
   for (const l of (await res.text()).split(/\r?\n/)) {
-    const m = l.match(/^(\d{4})(\d{2})(\d{2})\s+\d+\s+([\d.]+)/);
+    const m = l.match(/^(\d{4})(\d{2})(\d{2})\s+13450000\s+([\d.]+)\s+[\d.]+\s*$/);   // 只認 13:45 收盤列
     if (!m) continue;
-    const v = +m[4];
-    if (!(v > 1 && v < 200)) throw new Error(`${url} ${l.trim()} 數值不合理`);
-    out.push([`${m[1]}-${m[2]}-${m[3]}`, v]);
+    const v = +m[4], d = `${m[1]}-${m[2]}-${m[3]}`;
+    if (!(v > 1 && v < 200) || isNaN(Date.parse(d)) || d > TODAY) throw new Error(`${url} ${l.trim()} 數值或日期不合理`);
+    out.push([d, v]);
   }
   return out;
 }
