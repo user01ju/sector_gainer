@@ -52,9 +52,11 @@ const RANGE_SOURCES = [
   { tag: 'TPEX面額變更', url: (s, e) => `https://www.tpex.org.tw/www/zh-tw/bulletin/pvChgRslt?startDate=${s.slice(0, 4)}/${s.slice(4, 6)}/${s.slice(6)}&endDate=${e.slice(0, 4)}/${e.slice(4, 6)}/${e.slice(6)}&response=json`, dateF: '恢復買賣日期', idF: '證券代號', refF: '恢復買賣開始參考價' },
 ];
 
+// 各來源並行、來源內逐月 + sleep 照舊(總時間幾乎都是 sleep:串行 ~6.5s → 並行 ~2s)
 async function fetchRangeSources(start, end) {
-  const rows = [];
-  for (const src of RANGE_SOURCES) {
+  // 每來源自己一個陣列,最後照 RANGE_SOURCES 順序串:同 key 的覆蓋順序跟串行版一致
+  const perSrc = await Promise.all(RANGE_SOURCES.map(async src => {
+    const rows = [];
     let cur = new Date(start + 'T00:00:00Z');
     const endD = new Date(end + 'T00:00:00Z');
     while (cur <= endD) {
@@ -79,8 +81,9 @@ async function fetchRangeSources(start, end) {
       cur = new Date(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() + 1, 1));
       await sleep(400);
     }
-  }
-  return rows;
+    return rows;
+  }));
+  return perSrc.flat();
 }
 
 // TPEX:單日查詢(區間查詢疑似有 100 筆上限)
@@ -126,23 +129,29 @@ async function main() {
   const start = new Date(new Date(today).getTime() - days * 86400e3).toISOString().slice(0, 10);
 
   const map = loadExisting();
-  for (const [date, id, ref] of await fetchRangeSources(start, today)) map.set(`${date}|${id}`, ref);
 
-  let cur = new Date(start + 'T00:00:00Z');
-  const endD = new Date(today + 'T00:00:00Z');
-  while (cur <= endD) {
-    const date = cur.toISOString().slice(0, 10);
-    cur = new Date(cur.getTime() + 86400e3);
-    if ([0, 6].includes(new Date(date + 'T00:00:00Z').getUTCDay())) continue;
-    try {
-      const rows = await fetchTpexDay(date);
-      for (const [d, id, ref] of rows) map.set(`${d}|${id}`, ref);
-      if (rows.length) process.stderr.write(`TPEX ${date}: ${rows.length}\n`);
-    } catch (e) {
-      process.stderr.write(`TPEX ${date}: ERROR ${e.message}\n`);
+  // TPEX 逐日表跟區間表並行;寫入 map 的順序維持「區間表先、逐日表後」(同 key 逐日表蓋過去)
+  const tpexDaily = (async () => {
+    const out = [];
+    let cur = new Date(start + 'T00:00:00Z');
+    const endD = new Date(today + 'T00:00:00Z');
+    while (cur <= endD) {
+      const date = cur.toISOString().slice(0, 10);
+      cur = new Date(cur.getTime() + 86400e3);
+      if ([0, 6].includes(new Date(date + 'T00:00:00Z').getUTCDay())) continue;
+      try {
+        const rows = await fetchTpexDay(date);
+        out.push(...rows);
+        if (rows.length) process.stderr.write(`TPEX ${date}: ${rows.length}\n`);
+      } catch (e) {
+        process.stderr.write(`TPEX ${date}: ERROR ${e.message}\n`);
+      }
+      await sleep(350);
     }
-    await sleep(350);
-  }
+    return out;
+  })();
+  const [rangeRows, dailyRows] = await Promise.all([fetchRangeSources(start, today), tpexDaily]);
+  for (const [date, id, ref] of [...rangeRows, ...dailyRows]) map.set(`${date}|${id}`, ref);
 
   save(map);
 }
