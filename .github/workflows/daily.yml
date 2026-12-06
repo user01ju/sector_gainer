@@ -50,6 +50,11 @@ jobs:
         continue-on-error: true
         run: node scripts/fetch_taifex_oi.mjs
 
+      # 大盤融資維持率(市場趨勢頁)。回補後每次只重抓最近幾日;次要資料,失敗沿用舊檔不擋日報
+      - name: Fetch margin ratio
+        continue-on-error: true
+        run: node scripts/fetch_margin.mjs
+
       - name: Build report
         run: node scripts/build_report.mjs
 

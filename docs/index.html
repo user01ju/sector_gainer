@@ -1125,6 +1125,23 @@ function renderTrend() {
         lines.push({ label: '外資台指期淨', vals: fn, fmt: v => v.toLocaleString() });
       }
     }
+    // 大盤融資維持率(民間算法:不含 5~6 碼 ETF 的融資股票市值 / 官方融資金額,上市+上櫃)。不是證交所的「整戶擔保維持率」
+    if (b0.mr && b0.mrLast) {
+      const all = b0.mr, mr = cut(all), L = b0.mrLast;
+      const li = b0.dates.indexOf(L.date);
+      const cur = L.all;
+      const vals = all.filter(v => v != null).sort((x, y) => x - y);
+      const pctl = Math.round(vals.filter(v => v <= cur).length / vals.length * 100);
+      const q = p => vals[Math.floor((vals.length - 1) * p)];
+      const chg = n => all[li - n] != null ? +(cur - all[li - n]).toFixed(1) : null;
+      const sg = v => v == null ? '--' : (v > 0 ? '+' : '') + v;
+      h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">大盤融資維持率(估) <b>' + cur + '%</b>(上市 ' + L.twse + ' / 上櫃 ' + L.tpex + (L.final ? '' : ';' + L.date + ' 為暫列值,次日以官方前日餘額定稿') + '),近一年範圍 ' + vals[0] + ' ~ ' + vals[vals.length - 1] + ',目前在第 ' + pctl + ' 百分位(越低 = 融資壓力越大)'
+        + '<br>5 日 ' + sg(chg(5)) + ' · 20 日 ' + sg(chg(20)) + ' 個百分點'
+        + '<br><span style="color:var(--text2)">算法:融資股票市值 ÷ 融資金額(分子不含 5~6 碼 ETF,分母含)。不是證交所對外講的「整戶擔保維持率」(整戶口徑融券多空互抵,數字會高很多),只看相對高低與變化;未回測過 edge,僅供對照。</span></p>';
+      h += lineChart('大盤融資維持率 %(估,虛線 = 近一年 P10/P50/P90)', b.dates,
+        [{ vals: mr, color: '#e91e63', w: 1.4, label: '' }], { refline: [{ v: q(0.1), label: 'P10' }, { v: q(0.5), label: 'P50' }, { v: q(0.9), label: 'P90' }] });
+      lines.push({ label: '融資維持率', vals: mr, fmt: v => v + '%' });
+    }
     h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">&gt;20MA 目前 <b>' + cur + '%</b>,近一年第 ' + rank + ' 百分位(P10 ' + P(0.1) + ' / P50 ' + P(0.5) + ' / P90 ' + P(0.9) + ')→ <b>' + zone + '</b>'
       + '<br>🟢 <b>推力</b>(急反彈:10 日內從 &lt;20% 衝到 &gt;70%)· ' + (sig.thrust.length ? last(sig.thrust) : '近一年未觸發')
       + (sig.armThrust != null ? '<br>　→ <b>前置條件成立</b>:近 10 日最低 ' + sig.armThrust + '%(已 &lt;20%),等比例衝破 70% 就觸發' : '<br>　→ 前置條件未成立:近 10 日最低未 &lt;20%')

@@ -323,12 +323,24 @@ const oiByDate = new Map();
     const [d, , , net] = l.trim().split(','); if (d && net !== undefined && net !== '') oiByDate.set(d, +net);
   }
 }
+// 大盤融資維持率(民間算法:融資股票市值 / 融資金額,上市+上櫃),data/margin_ratio.csv;沒檔 → null,前端整段不顯示
+const mrByDate = new Map();
+{
+  const f = join(ROOT, 'data', 'margin_ratio.csv');
+  if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n').slice(1)) {
+    const c = l.trim().split(','); if (c.length < 6) continue;
+    const [d, tm, tl, om, ol] = [c[0], +c[1], +c[2], +c[3], +c[4]];
+    if (tl > 0 && ol > 0) mrByDate.set(d, { all: +((tm + om) / (tl + ol) * 100).toFixed(1), twse: +(tm / tl * 100).toFixed(1), tpex: +(om / ol * 100).toFixed(1), final: c[5] === '1' });
+  }
+}
 const bCut = Math.max(0, nK - 250);
 const lastK = nK - 1;
 const breadth = {
   dates: keptDates.slice(bCut),
   ew: ewChain.slice(bCut),
   tr: keptDates.slice(bCut).map(d => trByDate.get(d) ?? null),
+  mr: mrByDate.size ? keptDates.slice(bCut).map(d => mrByDate.get(d)?.all ?? null) : null,
+  mrLast: mrByDate.size ? (() => { const d = keptDates.slice(bCut).filter(x => mrByDate.has(x)).pop(); return d ? { date: d, ...mrByDate.get(d) } : null; })() : null,
   fnet: oiByDate.size ? keptDates.slice(bCut).map(d => oiByDate.get(d) ?? null) : null,
   above20: bAbove.slice(bCut).map((v, i) => bDenom[bCut + i] ? +(v / bDenom[bCut + i] * 100).toFixed(1) : null),
   net: bNh.slice(bCut).map((v, i) => v - bNl[bCut + i]),

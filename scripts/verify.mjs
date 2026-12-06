@@ -594,6 +594,24 @@ function checkForeignOi() {
   return ['PASS', `foreign_tx_oi.csv ${rows.length} 日,最新 ${last} 與報表日同步,每列淨額 = 多 - 空`];
 }
 
+// 融資維持率(民間算法)是次要資料:落後 / 沒檔只給 WARN(圖沿用舊值或不顯示)。
+// 數值不合理(維持率 < 90% 或 > 300%、融資金額 <= 0)代表解析錯欄位或收盤價對不上 → FAIL。
+function checkMarginRatio() {
+  const p = join(ROOT, 'data', 'margin_ratio.csv');
+  if (!existsSync(p)) return ['WARN', 'data/margin_ratio.csv 不存在(fetch_margin.mjs 沒跑過?),市場趨勢頁不顯示融資維持率'];
+  const rows = splitCsv(p).slice(1).map(l => l.split(',')).filter(r => ISO.test(r[0]));
+  if (!rows.length) return ['FAIL', 'margin_ratio.csv 沒有資料列'];
+  for (const r of rows) {
+    const [tm, tl, om, ol] = r.slice(1, 5).map(Number);
+    if (!(tl > 0 && ol > 0 && tm > 0 && om > 0)) return ['FAIL', `margin_ratio.csv ${r[0]} 有非正數:${r.slice(1, 5).join(',')}`];
+    const all = (tm + om) / (tl + ol) * 100;
+    if (all < 90 || all > 300) return ['FAIL', `margin_ratio.csv ${r[0]} 全市場維持率 ${all.toFixed(1)}% 不合理(<90 或 >300),疑似解析/收盤價錯誤`];
+  }
+  const last = rows.map(r => r[0]).sort().pop();
+  if (last < ctx.report.date) return ['WARN', `margin_ratio.csv 只到 ${last},報表日 ${ctx.report.date}(證交所/櫃買尚未公布或抓取失敗,圖沿用舊值)`];
+  return ['PASS', `margin_ratio.csv ${rows.length} 日,最新 ${last} 與報表日同步,維持率皆在 90~300% 內`];
+}
+
 // ---------------- Tier B(外部呼叫) ----------------
 
 let callsUsed = 0, lastCallAt = 0;
@@ -720,6 +738,7 @@ const TIER_A = [
   ['market-index-integrity', checkMarketIndexIntegrity],
   ['index-covers-report', checkIndexCoversReport],
   ['foreign-oi-fresh', checkForeignOi],
+  ['margin-ratio-sane', checkMarginRatio],
   ['exrights-integrity', checkExrightsIntegrity],
   ['exrights-date-has-daily', checkExrightsDateHasDaily],
   ['hub-files-present', checkHubFiles],

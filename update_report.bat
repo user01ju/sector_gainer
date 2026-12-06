@@ -26,6 +26,9 @@ node scripts\fetch_futures.mjs
 echo === [4b/6] Fetch foreign TX open interest (failure keeps old file) ===
 node scripts\fetch_taifex_oi.mjs
 
+echo === [4c/6] Fetch margin ratio (failure keeps old file) ===
+node scripts\fetch_margin.mjs
+
 echo === [5/6] Build report ===
 node scripts\build_report.mjs
 if errorlevel 1 goto :fail
