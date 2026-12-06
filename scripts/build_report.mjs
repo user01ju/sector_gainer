@@ -315,12 +315,21 @@ const trByDate = new Map();
     const [d, v] = l.split(','); if (d && +v > 0) trByDate.set(d, +v);
   }
 }
+// 外資及陸資臺股期貨(TXF)多空未平倉淨額(口),data/foreign_tx_oi.csv;沒檔或缺日 → null,前端整段不顯示
+const oiByDate = new Map();
+{
+  const oiFile = join(ROOT, 'data', 'foreign_tx_oi.csv');
+  if (existsSync(oiFile)) for (const l of readFileSync(oiFile, 'utf8').split('\n').slice(1)) {
+    const [d, , , net] = l.trim().split(','); if (d && net !== undefined && net !== '') oiByDate.set(d, +net);
+  }
+}
 const bCut = Math.max(0, nK - 250);
 const lastK = nK - 1;
 const breadth = {
   dates: keptDates.slice(bCut),
   ew: ewChain.slice(bCut),
   tr: keptDates.slice(bCut).map(d => trByDate.get(d) ?? null),
+  fnet: oiByDate.size ? keptDates.slice(bCut).map(d => oiByDate.get(d) ?? null) : null,
   above20: bAbove.slice(bCut).map((v, i) => bDenom[bCut + i] ? +(v / bDenom[bCut + i] * 100).toFixed(1) : null),
   net: bNh.slice(bCut).map((v, i) => v - bNl[bCut + i]),
   lastAbove: bAbove[lastK], lastDenom: bDenom[lastK], lastNh: bNh[lastK], lastNl: bNl[lastK],

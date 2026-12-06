@@ -580,6 +580,20 @@ function checkIndexCoversReport() {
   return ['PASS', `market_index.csv 與 taiex_tr.csv 都有報表日 ${d}`];
 }
 
+// 外資台指期未平倉是次要資料(期交所公布時間不定、抓失敗會沿用舊檔),落後只讓一張圖停在舊日 → WARN 不擋 commit。
+// 但每一列都必須淨額 = 多 - 空,否則是解析錯欄位。
+function checkForeignOi() {
+  const p = join(ROOT, 'data', 'foreign_tx_oi.csv');
+  if (!existsSync(p)) return ['WARN', 'data/foreign_tx_oi.csv 不存在(fetch_taifex_oi.mjs 沒跑過?),市場趨勢頁不顯示外資台指期圖'];
+  const rows = splitCsv(p).slice(1).map(l => l.split(',')).filter(r => ISO.test(r[0]));
+  if (!rows.length) return ['FAIL', 'foreign_tx_oi.csv 沒有資料列'];
+  const bad = rows.find(r => +r[1] - +r[2] !== +r[3]);
+  if (bad) return ['FAIL', `foreign_tx_oi.csv ${bad[0]} 淨額 ${bad[3]} != 多 ${bad[1]} - 空 ${bad[2]}`];
+  const last = rows.map(r => r[0]).sort().pop();
+  if (last < ctx.report.date) return ['WARN', `foreign_tx_oi.csv 只到 ${last},報表日 ${ctx.report.date}(期交所尚未公布或抓取失敗,圖沿用舊值)`];
+  return ['PASS', `foreign_tx_oi.csv ${rows.length} 日,最新 ${last} 與報表日同步,每列淨額 = 多 - 空`];
+}
+
 // ---------------- Tier B(外部呼叫) ----------------
 
 let callsUsed = 0, lastCallAt = 0;
@@ -705,6 +719,7 @@ const TIER_A = [
   ['report-schema', checkReportSchema],
   ['market-index-integrity', checkMarketIndexIntegrity],
   ['index-covers-report', checkIndexCoversReport],
+  ['foreign-oi-fresh', checkForeignOi],
   ['exrights-integrity', checkExrightsIntegrity],
   ['exrights-date-has-daily', checkExrightsDateHasDaily],
   ['hub-files-present', checkHubFiles],

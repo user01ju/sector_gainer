@@ -45,6 +45,11 @@ jobs:
         continue-on-error: true
         run: node scripts/fetch_futures.mjs
 
+      # 外資台指期未平倉(市場趨勢頁)。次要資料:抓失敗就沿用舊檔,不擋每日報表
+      - name: Fetch foreign TX open interest
+        continue-on-error: true
+        run: node scripts/fetch_taifex_oi.mjs
+
       - name: Build report
         run: node scripts/build_report.mjs
 

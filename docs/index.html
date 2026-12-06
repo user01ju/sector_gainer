@@ -1107,6 +1107,24 @@ function renderTrend() {
         lines.push({ label: '等權', vals: ewR, fmt: v => v.toFixed(1) }, { label: '加權報酬', vals: trR, fmt: v => v.toFixed(1) }, { label: '等權/加權', vals: rel, fmt: v => v.toFixed(1) });
       }
     }
+    // 外資及陸資臺股期貨(大台)多空未平倉淨額;空單多半是現貨避險,正負號本身沒訊息,看變化與近一年極端
+    if (b0.fnet) {
+      const all = b0.fnet, fn = cut(all);
+      const last = all.length - 1, cur = all[last];
+      if (cur != null) {
+        const vals = all.filter(v => v != null).sort((x, y) => x - y);
+        const pctl = Math.round(vals.filter(v => v <= cur).length / vals.length * 100);
+        const med = vals[Math.floor((vals.length - 1) / 2)];
+        const chg = n => all[last - n] != null ? all[last] - all[last - n] : null;
+        const sgn = v => v == null ? '--' : (v > 0 ? '+' : '') + v.toLocaleString();
+        h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">外資台指期(大台)淨未平倉 <b>' + sgn(cur) + ' 口</b>,近一年範圍 ' + sgn(vals[0]) + ' ~ ' + sgn(vals[vals.length - 1]) + ',目前在第 ' + pctl + ' 百分位(越低 = 空單越重)'
+          + '<br>5 日 ' + sgn(chg(5)) + ' · 20 日 ' + sgn(chg(20)) + ' 口(正 = 空單回補或加多,負 = 加空)'
+          + '<br><span style="color:var(--text2)">外資期貨空單多半是現貨避險,正負號本身沒訊息;看變化與是否在近一年極端。未回測過 edge,僅供對照。</span></p>';
+        h += lineChart('外資及陸資 臺股期貨(大台)多空未平倉淨額 口(虛線 = 近一年中位數)', b.dates,
+          [{ vals: fn, color: '#ab47bc', w: 1.4, label: '' }], { refline: [{ v: med, label: '中位' }] });
+        lines.push({ label: '外資台指期淨', vals: fn, fmt: v => v.toLocaleString() });
+      }
+    }
     h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">&gt;20MA 目前 <b>' + cur + '%</b>,近一年第 ' + rank + ' 百分位(P10 ' + P(0.1) + ' / P50 ' + P(0.5) + ' / P90 ' + P(0.9) + ')→ <b>' + zone + '</b>'
       + '<br>🟢 <b>推力</b>(急反彈:10 日內從 &lt;20% 衝到 &gt;70%)· ' + (sig.thrust.length ? last(sig.thrust) : '近一年未觸發')
       + (sig.armThrust != null ? '<br>　→ <b>前置條件成立</b>:近 10 日最低 ' + sig.armThrust + '%(已 &lt;20%),等比例衝破 70% 就觸發' : '<br>　→ 前置條件未成立:近 10 日最低未 &lt;20%')
