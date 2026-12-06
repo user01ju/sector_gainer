@@ -1088,8 +1088,10 @@ function renderTrend() {
     const off = b0.dates.length - b.dates.length;
     const last = arr => arr.length ? '最近 ' + b0.dates[arr[arr.length - 1]] : '近一年無';
     h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">&gt;20MA 目前 <b>' + cur + '%</b>,近一年第 ' + rank + ' 百分位(P10 ' + P(0.1) + ' / P50 ' + P(0.5) + ' / P90 ' + P(0.9) + ')→ <b>' + zone + '</b>'
-      + '<br>🟢 推力(10 日內 &lt;20 → &gt;70):' + last(sig.thrust) + (sig.armThrust != null ? ' · <b>已武裝</b>(10 日低 ' + sig.armThrust + ',等 &gt;70)' : '')
-      + ' · 🟠 正背離(加權破 60 日低、比例比前 30 日低點 &lt;10 墊高 10pt):' + last(sig.posdiv) + (sig.armDiv != null ? ' · <b>已武裝</b>(30 日低 ' + sig.armDiv + ',等加權破底時比例 ≥ ' + +(sig.armDiv + 10).toFixed(1) + ')' : '') + '</p>';
+      + '<br>🟢 <b>推力</b>(急反彈:10 日內從 &lt;20% 衝到 &gt;70%)· ' + (sig.thrust.length ? last(sig.thrust) : '近一年未觸發')
+      + (sig.armThrust != null ? '<br>　→ <b>前置條件成立</b>:近 10 日最低 ' + sig.armThrust + '%(已 &lt;20%),等比例衝破 70% 就觸發' : '<br>　→ 前置條件未成立:近 10 日最低未 &lt;20%')
+      + '<br>🟠 <b>正背離</b>(廣度先見底:加權破底,但站上均線的股票比前低點多)· ' + (sig.posdiv.length ? last(sig.posdiv) : '近一年未觸發')
+      + (sig.armDiv != null ? '<br>　→ <b>前置條件成立</b>:前 30 日最低 ' + sig.armDiv + '%(已 &lt;10%),之後加權若再創 60 日新低、且當天比例 ≥ ' + +(sig.armDiv + 10).toFixed(1) + '%(前低 + 10)就觸發' : '<br>　→ 前置條件未成立:前 30 日最低未 &lt;10%') + '</p>';
     const marks = [...sig.thrust.map(i => ({ i: i - off, color: '#26a69a', label: '推力' })), ...sig.posdiv.map(i => ({ i: i - off, color: '#ff9800', label: '正背離' }))].filter(mk => mk.i >= 0);
     h += lineChart('全市場收盤 > 20MA 比例 %(' + b.lastAbove + ' / ' + b.lastDenom + ',虛線 = 近一年 P10/P50/P90)', b.dates,
       [{ vals: b.above20, color: '#2962ff', w: 1.4, label: '' }], { refline: [{ v: P(0.1), label: 'P10' }, { v: P(0.5), label: 'P50' }, { v: P(0.9), label: 'P90' }], marks });
