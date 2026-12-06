@@ -99,7 +99,11 @@ function side(resp, which, closeDate, label, date) {
     if (c) mv += r[which] * 1000 * c; else miss += r[which];
   }
   if (miss > four * 0.02) throw new Error(`${label} ${date} ${which} 4 碼證券有 ${miss}/${four} 張找不到收盤價(>2%)`);
-  return { mv: Math.round(mv), loan: which === 'prev' ? resp.total.prevLoan : resp.total.curLoan };
+  const loan = which === 'prev' ? resp.total.prevLoan : resp.total.curLoan;
+  // NaN/0 會讓上面的比較全部為 false 而放行;不合理的維持率也別寫進檔(verify 會 FAIL 卡住整條 pipeline)
+  if (!(Number.isFinite(mv) && mv > 0 && loan > 0 && four > officialUnits * 0.3)) throw new Error(`${label} ${date} ${which} 數值異常 mv=${mv} loan=${loan} four=${four}/${officialUnits}`);
+  if (mv / loan < 0.9 || mv / loan > 3) throw new Error(`${label} ${date} ${which} 維持率 ${(mv / loan * 100).toFixed(1)}% 不合理`);
+  return { mv: Math.round(mv), loan };
 }
 
 function readOld() {

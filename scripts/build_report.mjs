@@ -307,6 +307,52 @@ for (const [id, s] of series) {
   }
 }
 const ewChain = []; { let v = 100; for (let i = 0; i < nK; i++) { if (ewCnt[i] > 0) v *= 1 + ewSum[i] / ewCnt[i]; ewChain.push(+v.toFixed(2)); } }
+// Absorption ratio(Kritzman 2010):類股日報酬相關矩陣前 k=N/5 個特徵值占總變異比例。
+// 越高 = 漲跌越被少數共同因子綁住,衝擊傳得快(脆弱);不是方向訊號。類股報酬 = 成分股還原日報酬等權平均。
+const AR_WIN = 120, AR_MIN_MEMBERS = 10;
+function eigSym(A) { // Jacobi;A 會被改寫,回傳特徵值
+  const n = A.length;
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += A[p][q] * A[p][q];
+    if (off < 1e-20) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      const apq = A[p][q]; if (Math.abs(apq) < 1e-14) continue;
+      const th = (A[q][q] - A[p][p]) / (2 * apq);
+      const t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) { const a = A[k][p], b = A[k][q]; A[k][p] = c * a - s * b; A[k][q] = s * a + c * b; }
+      for (let k = 0; k < n; k++) { const a = A[p][k], b = A[q][k]; A[p][k] = c * a - s * b; A[q][k] = s * a + c * b; }
+    }
+  }
+  return A.map((r, i) => r[i]);
+}
+const arSec = categories.filter(c => c.stocks.length >= AR_MIN_MEMBERS).map(c => {
+  const sum = new Float64Array(nK), cnt = new Uint16Array(nK);
+  for (const st of c.stocks) {
+    const s = series.get(st.id); if (!s) continue;
+    for (let j = 1; j < s.cum.length; j++) {
+      if (s.pos[0] > 0 && j < 5) continue;
+      const o = keptOrd[s.pos[j]]; sum[o] += s.cum[j] / s.cum[j - 1] - 1; cnt[o]++;
+    }
+  }
+  return Array.from(sum, (v, i) => (cnt[i] ? v / cnt[i] : 0));
+});
+const arK = Math.max(1, Math.round(arSec.length / 5));
+const arVal = new Array(nK).fill(null);
+for (let t = Math.max(AR_WIN, nK - 250); t < nK; t++) { // 第 0 日沒有報酬;只算報表要顯示的 250 日
+  const z = arSec.map(r => {
+    const w = r.slice(t - AR_WIN + 1, t + 1), m = w.reduce((a, b) => a + b, 0) / AR_WIN;
+    const sd = Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / (AR_WIN - 1));
+    return sd > 0 ? w.map(x => (x - m) / sd) : null;
+  }).filter(Boolean);
+  const n = z.length, C = z.map(() => new Float64Array(n));
+  for (let i = 0; i < n; i++) for (let j = i; j < n; j++) {
+    let acc = 0; for (let k = 0; k < AR_WIN; k++) acc += z[i][k] * z[j][k];
+    C[i][j] = C[j][i] = acc / (AR_WIN - 1);
+  }
+  const ev = eigSym(C).sort((a, b) => b - a);
+  arVal[t] = +(ev.slice(0, arK).reduce((a, b) => a + b, 0) / ev.reduce((a, b) => a + b, 0) * 100).toFixed(2);
+}
 // 加權報酬指數(含息)對齊主軸,與還原權息的等權指數同口徑;缺值 null
 const trByDate = new Map();
 {
@@ -341,6 +387,7 @@ const breadth = {
   tr: keptDates.slice(bCut).map(d => trByDate.get(d) ?? null),
   mr: mrByDate.size ? keptDates.slice(bCut).map(d => mrByDate.get(d)?.all ?? null) : null,
   mrLast: mrByDate.size ? (() => { const d = keptDates.slice(bCut).filter(x => mrByDate.has(x)).pop(); return d ? { date: d, ...mrByDate.get(d) } : null; })() : null,
+  ar: arVal.slice(bCut), arMeta: { n: arSec.length, k: arK, win: AR_WIN },
   fnet: oiByDate.size ? keptDates.slice(bCut).map(d => oiByDate.get(d) ?? null) : null,
   above20: bAbove.slice(bCut).map((v, i) => bDenom[bCut + i] ? +(v / bDenom[bCut + i] * 100).toFixed(1) : null),
   net: bNh.slice(bCut).map((v, i) => v - bNl[bCut + i]),

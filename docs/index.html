@@ -1142,6 +1142,21 @@ function renderTrend() {
         [{ vals: mr, color: '#e91e63', w: 1.4, label: '' }], { refline: [{ v: q(0.1), label: 'P10' }, { v: q(0.5), label: 'P50' }, { v: q(0.9), label: 'P90' }] });
       lines.push({ label: '融資維持率', vals: mr, fmt: v => v + '%' });
     }
+    // Absorption ratio(Kritzman 2010):類股報酬相關矩陣前 N/5 個主成分解釋的變異比例;高 = 類股同漲同跌、衝擊易擴散(脆弱),不是方向
+    if (b0.ar && b0.ar[b0.ar.length - 1] != null) {
+      const all = b0.ar, ar = cut(all), M = b0.arMeta, last = all.length - 1, cur = all[last];
+      const vals = all.filter(v => v != null), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+      const mu = mean(vals), sd = Math.sqrt(mean(vals.map(v => (v - mu) ** 2)));
+      const shift = sd > 0 ? +((mean(all.slice(-15)) - mu) / sd).toFixed(2) : null;
+      const sorted = [...vals].sort((x, y) => x - y), pctl = Math.round(sorted.filter(v => v <= cur).length / sorted.length * 100);
+      const c20 = all[last - 20] != null ? +(cur - all[last - 20]).toFixed(1) : null;
+      h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">Absorption ratio <b>' + cur + '%</b>,近一年範圍 ' + sorted[0] + ' ~ ' + sorted[sorted.length - 1] + ',第 ' + pctl + ' 百分位;20 日 ' + (c20 == null ? '--' : (c20 > 0 ? '+' : '') + c20) + ' 個百分點'
+        + '<br>標準化位移(15 日均 − 一年均)/ 一年標準差 = <b>' + shift + 'σ</b>' + (shift >= 1 ? ' → <b>&gt; +1σ,類股連動急升(系統脆弱)</b>' : shift <= -1 ? ' → &lt; −1σ,類股分化(風險分散)' : ' → 正常區間')
+        + '<br><span style="color:var(--text2)">' + M.n + ' 個類股(成分 ≥10 檔,等權還原日報酬)、' + M.win + ' 日相關矩陣,前 ' + M.k + ' 個主成分占總變異比例。越高 = 漲跌越被少數共同因子綁住,壞消息傳得快;是脆弱度不是方向,急跌後通常也會維持高檔。Kritzman 原版用 500 日窗口,這裡受資料長度限制;未回測過 edge,僅供對照。</span></p>';
+      h += lineChart('Absorption ratio %(' + M.n + ' 類股 · ' + M.win + ' 日 · 前 ' + M.k + ' 主成分,虛線 = 近一年均值)', b.dates,
+        [{ vals: ar, color: '#795548', w: 1.4, label: '' }], { refline: [{ v: +mu.toFixed(1), label: '均值' }] });
+      lines.push({ label: 'Absorption', vals: ar, fmt: v => v + '%' });
+    }
     h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">&gt;20MA 目前 <b>' + cur + '%</b>,近一年第 ' + rank + ' 百分位(P10 ' + P(0.1) + ' / P50 ' + P(0.5) + ' / P90 ' + P(0.9) + ')→ <b>' + zone + '</b>'
       + '<br>🟢 <b>推力</b>(急反彈:10 日內從 &lt;20% 衝到 &gt;70%)· ' + (sig.thrust.length ? last(sig.thrust) : '近一年未觸發')
       + (sig.armThrust != null ? '<br>　→ <b>前置條件成立</b>:近 10 日最低 ' + sig.armThrust + '%(已 &lt;20%),等比例衝破 70% 就觸發' : '<br>　→ 前置條件未成立:近 10 日最低未 &lt;20%')

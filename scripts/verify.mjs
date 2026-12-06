@@ -352,6 +352,8 @@ function checkReportSchema() {
       problems.push(`breadth 陣列長度不一致 dates=${b.dates.length} above20=${b.above20?.length} net=${b.net?.length}`);
     if (b.ew?.length !== b.dates.length || b.tr?.length !== b.dates.length)
       problems.push(`breadth.ew/tr 長度不一致 dates=${b.dates.length} ew=${b.ew?.length} tr=${b.tr?.length}`);
+    if (b.ar?.length !== b.dates.length || b.ar[b.ar.length - 1] == null || b.ar.some(v => v != null && !(v > 0 && v <= 100)))
+      problems.push(`breadth.ar 長度不一致、最後一日缺值或超出 (0,100] (len=${b.ar?.length} last=${b.ar?.[b.ar.length - 1]})`);
     if (b.dates[b.dates.length - 1] !== r.date) problems.push(`breadth 最後日期 ${b.dates[b.dates.length - 1]} != report date ${r.date}`);
   }
   for (const k of ['taiex', 'otc']) {
