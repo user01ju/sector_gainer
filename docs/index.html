@@ -1154,7 +1154,7 @@ const AI_SYSTEM = `你是台股大盤判讀助手。使用者每天看一個「�
 指標意義與回測結論(2007~2026 台股,目標 = 加權報酬指數未來 60 日報酬與回撤):
 - 燈號(加權、櫃買 MA3 vs MA9):回撤濾網,只決定倉位上限,不預測報酬。
 - 站上 20MA 比例:本身是順勢(高不是頂)。有效的是兩個觸發訊號:推力(10 日內從 <20% 衝到 >70%,之後 20 日勝率 87%)、正背離(比例曾 <10%,之後加權破 60 日低但比例比前低高 10 點)。
-- 融資餘額 20 日變化(250 日百分位):順勢指標,最有力。最低五分之一(快速去槓桿)之後 60 日平均 ≈0%、上漲機率 52%、平均回撤 −7.9%;第四、五個五分之一 +5~6.5%、回撤 −3.8%。維持率跌破 140% 時通常還沒跌完;跌破 135% 後 20 日常有投降反彈。
+- 融資餘額 20 日變化(250 日百分位):順勢指標,最有力。最低五分之一(快速去槓桿)之後 60 日平均 ≈0%、上漲機率 52%、平均回撤 −7.9%;第四、五個五分之一 +5~6.5%、回撤 −3.8%。維持率跌破 140% 時通常還沒跌完;跌破 135% 後 20 日常有投降反彈。但對「突破交易」:餘額 20 日變化沒有穩定關係;維持率 <150% 時 2008~2026 三段樣本池內突破都最差(不分下降或回升),是融資面最該看的突破濾網。
 - 月營收 YoY>0 公司比例:反向落後指標。<45% 時之後 60 日平均 +7.3%,>60% 只有 +1.3%(全樣本 +3.7%),但 <45% 只出現過 5 段。
 - 動能池健康度(pool.up,動能池內收盤站上上彎 MA20 的 %):只管「突破交易能不能做」,不預測大盤。看方向:<50% 且比 10 日前低 = 惡化中,突破期望值最差(2008~2026 三段樣本都成立);<50% 但回升 = 好壞參半,可能是洗盤後新領導股、也可能是空頭反彈;單看 <50% 這條線在長期樣本沒有預測力。
 - 等權 vs 加權、52 週淨新高:背景,無預測力。
@@ -1220,12 +1220,14 @@ function renderTrendDash() {
   const bTone = hit || B.zone === '強勢' || B.zone === '順風' ? 'good' : 'warn';
   const mTone = M.q == null ? 'flat' : M.q <= 1 ? 'warn' : M.q >= 3 ? 'good' : 'flat';
   const mTxt = M.q == null ? '無資料' : ['去槓桿 · 最弱組', '偏弱', '中性', '加槓桿 · 順勢', '加槓桿 · 順勢'][M.q];
+  const rTone = M.ratio == null ? 'flat' : M.ratio < 150 ? 'warn' : 'good';
+  const rTxt = M.ratio == null ? '無資料' : M.ratio < 150 ? '維持率 &lt; 150 · 突破不利' : '維持率 ≥ 150';
   const statTxt = M.q == null ? '無資料' : ['偏弱:震盪、回撤偏深', '略弱', '中性', '有利', '有利'][M.q];
   const armed = B.thrustArmed != null || B.divArmed != null;
   const cached = (() => { try { return JSON.parse(localStorage.getItem(aiCacheKey()) || 'null'); } catch (e) { return null; } })();
   const aiText = aiBusy ? aiBuf : cached?.text || '';
   let h = '<div class="td-wrap">';
-  h += '<div class="td-head"><div><div class="td-k">市場趨勢 · ' + S.date + ' 收盤</div><h2 class="td-h1">燈號' + lightTxt + ' · 融資' + mTxt.split(' ')[0] + ' · 廣度' + B.zone + (hit ? '(' + hit + ')' : '') + (S.pool.up != null ? ' · 動能池' + Math.round(S.pool.up) + '%' : '') + '</h2></div>'
+  h += '<div class="td-head"><div><div class="td-k">市場趨勢 · ' + S.date + ' 收盤</div><h2 class="td-h1">燈號' + lightTxt + ' · 維持率' + (M.ratio != null ? Math.round(M.ratio) + '%' : '--') + ' · 廣度' + B.zone + (hit ? '(' + hit + ')' : '') + (S.pool.up != null ? ' · 動能池' + Math.round(S.pool.up) + '%' : '') + '</h2></div>'
     + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><button id="tdAiBtn" class="td-btn"' + (aiBusy ? ' disabled' : '') + '>' + (aiBusy ? 'AI 分析中…' : cached ? '重新分析(Opus 5.5)' : 'AI 解讀今天(Opus 5.5)') + '</button>'
     + '<span class="td-k">約 $0.1–0.3/次 · API key 只存在這台瀏覽器</span></div></div>';
   h += '<div class="td-row">'
@@ -1248,11 +1250,11 @@ function renderTrendDash() {
     + spark(S.series.above20, 'var(--accent)')
     + '<div class="td-note"><div><b style="color:var(--good)">推力</b> ' + (B.thrustHit ? B.thrustHit + ' 觸發' : B.thrustDaysLeft != null ? '前置成立,' + B.thrustDaysLeft + ' 個交易日內衝過 70% 就觸發' : '前置未成立(近 10 日沒 &lt;20%)') + '</div>'
     + '<div><b style="color:var(--warn)">正背離</b> ' + (B.divHit ? B.divHit + ' 觸發' : B.divArmed != null ? '前置成立,加權跌破 ' + fmtN(B.divNeedPx) + ' 且比例 ≥ ' + B.divNeedA20 + '% 就觸發' : '前置未成立(近 30 日沒 &lt;10%)') + '</div></div></div>';
-  h += '<div class="td-card"><div class="td-top"><span>③ 融資槓桿(順勢)</span>' + chip(mTone, mTxt) + '</div>'
-    + '<div style="display:flex;gap:24px"><div><div class="td-k">餘額 20 日</div><div class="td-big">' + sgnN(M.chg20) + '%</div></div><div><div class="td-k">維持率</div><div class="td-big">' + (M.ratio ?? '--') + '%</div></div></div>'
+  h += '<div class="td-card"><div class="td-top"><span>③ 融資(維持率 = 突破濾網)</span>' + chip(rTone, rTxt) + '</div>'
+    + '<div style="display:flex;gap:24px"><div><div class="td-k">維持率</div><div class="td-big">' + (M.ratio ?? '--') + '%</div></div><div><div class="td-k">餘額 20 日</div><div class="td-big">' + sgnN(M.chg20) + '%</div></div></div>'
     + spark(S.series.loan, 'var(--warn)')
-    + '<div class="td-note">' + fmtN(M.loan20ago) + ' → ' + fmtN(M.loan) + ' 億,近一年第 ' + (M.rank ?? '--') + ' 百分位;20 日內維持率低點 ' + (M.ratioLow20 ?? '--') + '%。'
-    + (M.q != null ? '歷史上這組 60 日平均 ' + LOAN_Q[M.q][0] + '、上漲機率 ' + LOAN_Q[M.q][1] + '、MDD ' + LOAN_Q[M.q][2] + '。' : '') + '</div></div>';
+    + '<div class="td-note"><b>突破:</b>維持率 &lt; 150% 時,2008~2026 三段樣本池內突破都最差(約 −0.4 / 0.5 / −0.55R,對比 ≥ 150% 的 0.5 / 1.0 / 1.0R),不分還在下降或已回升。<br><b>大盤(' + mTxt + '):</b>' + fmtN(M.loan20ago) + ' → ' + fmtN(M.loan) + ' 億,近一年第 ' + (M.rank ?? '--') + ' 百分位;20 日內維持率低點 ' + (M.ratioLow20 ?? '--') + '%。'
+    + (M.q != null ? '歷史上這組 60 日平均 ' + LOAN_Q[M.q][0] + '、上漲機率 ' + LOAN_Q[M.q][1] + '、MDD ' + LOAN_Q[M.q][2] + '。餘額 20 日變化只看大盤,對突破沒有穩定關係(去槓桿最快時突破有時反而最賺)。' : '') + '</div></div>';
   const PL = S.pool;
   h += '<div class="td-card"><div class="td-top"><span>④ 動能池健康度(突破環境)</span>' + chip(PL.tone, { ok: '突破可做', rise: '低檔回升', fall: '惡化中·突破不利' }[PL.state] ?? '無資料') + '</div>'
     + '<div><div class="td-k">池內收盤站上上彎 MA20</div><div style="display:flex;align-items:baseline;gap:10px"><span class="td-big">' + (PL.up ?? '--') + '%</span><span class="td-k">池 ' + (PL.n ?? '--') + ' 檔 · 10 日前 ' + (PL.up10ago ?? '--') + '%</span></div></div>'
@@ -1362,7 +1364,7 @@ function renderTrend() {
       const sg = v => v == null ? '--' : (v > 0 ? '+' : '') + v;
       h += '<p class="sub" style="margin:0 0 6px;padding:0 6px">大盤融資維持率(估) <b>' + cur + '%</b>(上市 ' + L.twse + ' / 上櫃 ' + L.tpex + (L.final ? '' : ';' + L.date + ' 為暫列值,次日以官方前日餘額定稿') + '),近一年範圍 ' + vals[0] + ' ~ ' + vals[vals.length - 1] + ',目前在第 ' + pctl + ' 百分位(越低 = 融資壓力越大)'
         + '<br>5 日 ' + sg(chg(5)) + ' · 20 日 ' + sg(chg(20)) + ' 個百分點'
-        + '<br><span style="color:var(--text2)">算法:融資股票市值 ÷ 融資金額(分子不含 5~6 碼 ETF,分母含)。不是證交所對外講的「整戶擔保維持率」(整戶口徑融券多空互抵,數字會高很多),只看相對高低與變化。回測:維持率水準跟大盤漲跌高度相關,有用的是上方卡片的融資餘額 20 日變化(順勢)。</span></p>';
+        + '<br><span style="color:var(--text2)">算法:融資股票市值 ÷ 融資金額(分子不含 5~6 碼 ETF,分母含)。不是證交所對外講的「整戶擔保維持率」(整戶口徑融券多空互抵,數字會高很多),只看相對高低與變化。回測:對大盤 60 日報酬,有用的是融資餘額 20 日變化(順勢);對池內突破交易,有用的是維持率 &lt; 150%(2008~2026 三段都最差)。</span></p>';
       h += lineChart('大盤融資維持率 %(估,虛線 = 近一年 P10/P50/P90)', b.dates,
         [{ vals: mr, color: '#e91e63', w: 1.4, label: '' }], { refline: [{ v: q(0.1), label: 'P10' }, { v: q(0.5), label: 'P50' }, { v: q(0.9), label: 'P90' }] });
       lines.push({ label: '融資維持率', vals: mr, fmt: v => v + '%' });
