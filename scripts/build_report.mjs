@@ -376,7 +376,7 @@ const mrByDate = new Map();
   if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n').slice(1)) {
     const c = l.trim().split(','); if (c.length < 6) continue;
     const [d, tm, tl, om, ol] = [c[0], +c[1], +c[2], +c[3], +c[4]];
-    if (tl > 0 && ol > 0) mrByDate.set(d, { all: +((tm + om) / (tl + ol) * 100).toFixed(1), twse: +(tm / tl * 100).toFixed(1), tpex: +(om / ol * 100).toFixed(1), final: c[5] === '1' });
+    if (tl > 0 && ol > 0) mrByDate.set(d, { all: +((tm + om) / (tl + ol) * 100).toFixed(1), twse: +(tm / tl * 100).toFixed(1), tpex: +(om / ol * 100).toFixed(1), final: c[5] === '1', loan: +((tl + ol) / 1e8).toFixed(1) });
   }
 }
 // 臺指選擇權波動率指數 VIXTWN(data/vix.csv;期交所只留 4 個月,歷史靠每日累積,有缺口)+ 加權 20 日實現波動率(年化 %)對照
@@ -427,11 +427,55 @@ let revMonths = null;
 const revOn = (d, k) => { let v = null; for (const m of revMonths) if (m.avail <= d) v = m[k]; return v; };
 const bCut = Math.max(0, nK - 250);
 const lastK = nK - 1;
+// 動能池健康度(pool_up):逐日重建動能池 = 三組 C/MinL(126/67/22 根)百分位任一 > 90%,且當日成交額 > 0.3 億
+// 或 20 日均額 ≥ 1 億(同 capital_stock_api screener 的候選池);池內「收盤 ≥ MA20 且 MA20 > 5 日前」的比例。
+// 回測(2025-07~2026-12):前一日 < 50% 時池內突破期望值 ≈ 0、去掉右尾為負;≥ 50% 正常。
+const poolUp = new Array(nK).fill(null), poolN = new Array(nK).fill(0);
+{
+  const WIN = [126, 67, 22], day = Array.from({ length: nK }, () => []);
+  for (const [id, s] of series) {
+    if (!memberIds.has(id)) continue;
+    const { cum, c, l, to, pos } = s, n = cum.length;
+    let sum20 = 0, to20 = 0;
+    const ma = new Array(n).fill(null);
+    for (let j = 0; j < n; j++) {
+      sum20 += cum[j]; to20 += to[j] || 0;
+      if (j >= 20) { sum20 -= cum[j - 20]; to20 -= to[j - 20] || 0; }
+      if (j >= 19) ma[j] = sum20 / 20;
+      const ord = keptOrd[pos[j]];
+      if (ord < bCut) continue;
+      const r = WIN.map(w => {
+        let mn = Infinity;
+        for (let k = Math.max(0, j - w + 1); k <= j; k++) if (l[k] > 0 && c[k] > 0) mn = Math.min(mn, l[k] * cum[k] / c[k]);
+        return mn < Infinity ? cum[j] / mn : null;
+      });
+      const ok = (to[j] || 0) > 3e7 || (j >= 19 && to20 / 20 >= 1e8);
+      const up = j >= 24 && cum[j] >= ma[j] && ma[j] > ma[j - 5];
+      day[ord].push({ r, ok, up });
+    }
+  }
+  for (let o = bCut; o < nK; o++) {
+    const xs = day[o], inPool = new Array(xs.length).fill(false);
+    for (let w = 0; w < WIN.length; w++) {   // 百分位同 pandas rank(pct=True):並列取平均名次
+      const v = xs.map((x, i) => [x.r[w], i]).filter(p => p[0] != null).sort((a, b) => a[0] - b[0]);
+      for (let i = 0; i < v.length;) {
+        let j = i; while (j + 1 < v.length && v[j + 1][0] === v[i][0]) j++;
+        if ((i + j + 2) / 2 / v.length > 0.9) for (let q = i; q <= j; q++) inPool[v[q][1]] = true;
+        i = j + 1;
+      }
+    }
+    let nP = 0, nU = 0;
+    xs.forEach((x, i) => { if (inPool[i] && x.ok) { nP++; if (x.up) nU++; } });
+    poolN[o] = nP; poolUp[o] = nP ? +(nU / nP * 100).toFixed(1) : null;
+  }
+}
 const breadth = {
   dates: keptDates.slice(bCut),
   ew: ewChain.slice(bCut),
   tr: keptDates.slice(bCut).map(d => trByDate.get(d) ?? null),
   mr: mrByDate.size ? keptDates.slice(bCut).map(d => mrByDate.get(d)?.all ?? null) : null,
+  // 融資餘額(億,上市+上櫃融資金額):20 日變化是回測過的順勢指標(2008~2026,Q5−Q1 f60 +5.4%,p 0.01)
+  loan: mrByDate.size ? keptDates.slice(bCut).map(d => mrByDate.get(d)?.loan ?? null) : null,
   mrLast: mrByDate.size ? (() => { const d = keptDates.slice(bCut).filter(x => mrByDate.has(x)).pop(); return d ? { date: d, ...mrByDate.get(d) } : null; })() : null,
   rev: revMonths ? { months: revMonths.slice(-25), pos3: keptDates.slice(bCut).map(d => revOn(d, 'pos3')), pos1: keptDates.slice(bCut).map(d => revOn(d, 'pos1')) } : null,
   vix: vixByDate.size ? keptDates.slice(bCut).map(d => vixByDate.get(d) ?? null) : null,
@@ -440,6 +484,7 @@ const breadth = {
   fnet: oiByDate.size ? keptDates.slice(bCut).map(d => oiByDate.get(d) ?? null) : null,
   above20: bAbove.slice(bCut).map((v, i) => bDenom[bCut + i] ? +(v / bDenom[bCut + i] * 100).toFixed(1) : null),
   net: bNh.slice(bCut).map((v, i) => v - bNl[bCut + i]),
+  poolUp: poolUp.slice(bCut), poolN: poolN.slice(bCut),
   lastAbove: bAbove[lastK], lastDenom: bDenom[lastK], lastNh: bNh[lastK], lastNl: bNl[lastK],
 };
 

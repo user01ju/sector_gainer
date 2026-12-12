@@ -334,6 +334,7 @@
       <dt>🟢 推力</dt><dd>&gt;20MA 比例 10 個交易日內從 &lt;20% 拉到 &gt;70%。2007~2023 共 15 次,之後 20 日勝率 87%、60 日平均 +5.7%(基準 +2.5%)。門檻放寬(&lt;30 → &gt;50)就變雜訊。「已武裝」= 近 10 日低點已 &lt;20,等衝過 70。</dd>
       <dt>🟠 正背離</dt><dd>加權創 60 日新低,但 &gt;20MA 比例比前 30 日最低點(須 &lt;10%)高出 10pt 以上 = 廣度先見底。2007~2023 共 11 次,之後 20 日中位 +6.2%(所有 60 日新低只有 +1.8%);2008、2018、2022 谷底都是這型,失敗例 2008-10。「已武裝」= 前 30 日低點已 &lt;10,等加權再破底。</dd>
       <dt>52 週淨新高</dt><dd>創 52 週新高家數 − 新低家數(還原序列計,上市滿半年才列入)。長期回測:新低爆量(淨值 &lt; 合格檔數 −20%)之後 20 日勝率 48%,<b>不是抄底訊號</b>(空頭會連續好幾波新低潮);「指數創高但淨新高轉弱」的背離也沒有看空 edge。當作行情寬窄的描述,不當進出依據。</dd>
+      <dt>動能池健康度</dt><dd>動能池(三組 C/MinL 126/67/22 根百分位任一 &gt; 90%,成交額 &gt; 0.3 億或 20 日均額 ≥ 1 億,同 capital screener 候選池)裡,收盤 ≥ MA20 且 MA20 高於 5 日前的比例。動能池用相對排名,崩盤時照樣有兩百多檔(只是變成「跌最少的」),這個比例才看得出池子是不是還活著。回測(2025-07~2026-12,池內突破、進場日 LOD 停損、破 MA10 出):前一日 &lt; 50% 平均 R ≈ 0、去掉前 5% 交易 −0.6~−1.1R;≥ 50% 平均 1.0~1.4R。空頭樣本約 23 週,50% 是看表挑的分界,非樣本外驗證。跟 &gt;20MA 比例相關 0.7;<b>池子掉下去但全市場廣度還高 = 領導股先轉弱</b>。</dd>
       <dt>燈號 vs 廣度打架時</dt><dd>信廣度。指數可以被權值股扛住,中小型突破股不行。</dd>
     </dl>
 
@@ -994,7 +995,10 @@ function renderLights() {
   if (!m) return;
   const part = (label, s) => s ? '<span class="pill"><span class="dot" style="background:' + LIGHTCOL[s.light] +
     '"></span>' + label + ' ' + Math.round(s.close[s.close.length - 1]).toLocaleString() + '</span>' : '';
-  document.getElementById('lights').innerHTML = [part('加權', m.taiex), part('櫃買', m.otc)].filter(Boolean).join('');
+  const pu = R.breadth?.poolUp?.at(-1);
+  const pool = pu == null ? '' : '<span class="pill" title="動能池內收盤站上上彎 MA20 的比例;< 50% 時突破期望值 ≈ 0"><span class="dot" style="background:' +
+    LIGHTCOL[pu >= 50 ? 'green' : 'red'] + '"></span>動能池 ' + Math.round(pu) + '%</span>';
+  document.getElementById('lights').innerHTML = [part('加權', m.taiex), part('櫃買', m.otc), pool].filter(Boolean).join('');
 }
 
 // ---------- 市場趨勢 ----------
@@ -1124,6 +1128,9 @@ function trendState() {
   const c20 = li >= 0 ? chg[li] : null, cr = c20 == null ? null : pctRank(chg.slice(-250), c20);
   S.margin = { loan: loan[li] ?? null, loan20ago: li >= 20 ? loan[li - 20] : null, chg20: c20 == null ? null : +(c20 * 100).toFixed(1), rank: cr,
     q: cr == null ? null : Math.min(4, Math.floor((Math.max(cr, 1) - 1) / 20)), ratio: b.mrLast?.all ?? null, ratioLow20: b.mr ? Math.min(...b.mr.slice(-20).filter(v => v != null)) : null };
+  // ④ 動能池健康度(突破環境)
+  const pu = b.poolUp || [];
+  S.pool = { up: pu[L] ?? null, n: b.poolN?.[L] ?? null, up5ago: pu[L - 5] ?? null, tone: pu[L] == null ? 'flat' : pu[L] >= 50 ? 'good' : 'warn' };
   // 次要
   const rm = b.rev?.months.filter(x => x.pos3 != null).at(-1);
   S.revenue = rm ? { ym: rm.ym, pos3: rm.pos3, med3: rm.med3 } : null;
@@ -1134,7 +1141,7 @@ function trendState() {
   // 頁尾(無預測力)
   const vi = b.vix ? b.vix.findLastIndex(v => v != null) : -1;
   S.context = { ar: b.ar?.at(-1) ?? null, vix: vi >= 0 ? b.vix[vi] : null, rv20: vi >= 0 ? b.rv20?.[vi] ?? null : null, foreignNet: b.fnet?.at(-1) ?? null };
-  S.series = { taiex: tx.close.slice(-60), ma9: tx.ma9.slice(-60), above20: a.slice(-60), loan: loan.slice(-60) };
+  S.series = { taiex: tx.close.slice(-60), ma9: tx.ma9.slice(-60), above20: a.slice(-60), loan: loan.slice(-60), poolUp: pu.slice(-60) };
   return S;
 }
 
@@ -1148,6 +1155,7 @@ const AI_SYSTEM = `你是台股大盤判讀助手。使用者每天看一個「�
 - 站上 20MA 比例:本身是順勢(高不是頂)。有效的是兩個觸發訊號:推力(10 日內從 <20% 衝到 >70%,之後 20 日勝率 87%)、正背離(比例曾 <10%,之後加權破 60 日低但比例比前低高 10 點)。
 - 融資餘額 20 日變化(250 日百分位):順勢指標,最有力。最低五分之一(快速去槓桿)之後 60 日平均 ≈0%、上漲機率 52%、平均回撤 −7.9%;第四、五個五分之一 +5~6.5%、回撤 −3.8%。維持率跌破 140% 時通常還沒跌完;跌破 135% 後 20 日常有投降反彈。
 - 月營收 YoY>0 公司比例:反向落後指標。<45% 時之後 60 日平均 +7.3%,>60% 只有 +1.3%(全樣本 +3.7%),但 <45% 只出現過 5 段。
+- 動能池健康度(pool.up,動能池內收盤站上上彎 MA20 的 %):只管「突破交易能不能做」,不預測大盤。前一日 <50% 時池內突破平均 R ≈0、去掉右尾為負;≥50% 平均 1.0~1.4R(2025-07~2026-12,空頭樣本約 23 週)。
 - 等權 vs 加權、52 週淨新高:背景,無預測力。
 - Absorption ratio、VIXTWN、外資台指期淨未平倉:回測無預測力,只描述現況(AR 高 ≈ 波動大)。
 
@@ -1216,7 +1224,7 @@ function renderTrendDash() {
   const cached = (() => { try { return JSON.parse(localStorage.getItem(aiCacheKey()) || 'null'); } catch (e) { return null; } })();
   const aiText = aiBusy ? aiBuf : cached?.text || '';
   let h = '<div class="td-wrap">';
-  h += '<div class="td-head"><div><div class="td-k">市場趨勢 · ' + S.date + ' 收盤</div><h2 class="td-h1">燈號' + lightTxt + ' · 融資' + mTxt.split(' ')[0] + ' · 廣度' + B.zone + (hit ? '(' + hit + ')' : '') + '</h2></div>'
+  h += '<div class="td-head"><div><div class="td-k">市場趨勢 · ' + S.date + ' 收盤</div><h2 class="td-h1">燈號' + lightTxt + ' · 融資' + mTxt.split(' ')[0] + ' · 廣度' + B.zone + (hit ? '(' + hit + ')' : '') + (S.pool.up != null ? ' · 動能池' + Math.round(S.pool.up) + '%' : '') + '</h2></div>'
     + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><button id="tdAiBtn" class="td-btn"' + (aiBusy ? ' disabled' : '') + '>' + (aiBusy ? 'AI 分析中…' : cached ? '重新分析(Opus 5.5)' : 'AI 解讀今天(Opus 5.5)') + '</button>'
     + '<span class="td-k">約 $0.1–0.3/次 · API key 只存在這台瀏覽器</span></div></div>';
   h += '<div class="td-row">'
@@ -1243,7 +1251,12 @@ function renderTrendDash() {
     + '<div style="display:flex;gap:24px"><div><div class="td-k">餘額 20 日</div><div class="td-big">' + sgnN(M.chg20) + '%</div></div><div><div class="td-k">維持率</div><div class="td-big">' + (M.ratio ?? '--') + '%</div></div></div>'
     + spark(S.series.loan, 'var(--warn)')
     + '<div class="td-note">' + fmtN(M.loan20ago) + ' → ' + fmtN(M.loan) + ' 億,近一年第 ' + (M.rank ?? '--') + ' 百分位;20 日內維持率低點 ' + (M.ratioLow20 ?? '--') + '%。'
-    + (M.q != null ? '歷史上這組 60 日平均 ' + LOAN_Q[M.q][0] + '、上漲機率 ' + LOAN_Q[M.q][1] + '、MDD ' + LOAN_Q[M.q][2] + '。' : '') + '</div></div></div>';
+    + (M.q != null ? '歷史上這組 60 日平均 ' + LOAN_Q[M.q][0] + '、上漲機率 ' + LOAN_Q[M.q][1] + '、MDD ' + LOAN_Q[M.q][2] + '。' : '') + '</div></div>';
+  const PL = S.pool;
+  h += '<div class="td-card"><div class="td-top"><span>④ 動能池健康度(突破環境)</span>' + chip(PL.tone, PL.up == null ? '無資料' : PL.up >= 50 ? '突破可做' : '突破不利') + '</div>'
+    + '<div><div class="td-k">池內收盤站上上彎 MA20</div><div style="display:flex;align-items:baseline;gap:10px"><span class="td-big">' + (PL.up ?? '--') + '%</span><span class="td-k">池 ' + (PL.n ?? '--') + ' 檔 · 5 日前 ' + (PL.up5ago ?? '--') + '%</span></div></div>'
+    + spark(S.series.poolUp, 'var(--good)')
+    + '<div class="td-note">動能池 = 三組 C/MinL 百分位任一 &gt; 90%。回測(2025-07~2026-12):前一日 &lt; 50% 時池內突破期望值 ≈ 0、去掉右尾為負;≥ 50% 才正常。管的是「突破股活不活」,不是大盤多空。</div></div></div>';
   const tick = ok => ok ? '■' : '□';
   h += '<div class="td-card"><div class="td-top"><span>會改變判斷的三個訊號</span></div><div class="td-grid" style="gap:8px 16px;font-size:13px;line-height:1.6">'
     + '<div>' + tick(B.thrustHit) + ' 站上 20MA 衝過 70% → <b>推力</b>,轉強' + (B.thrustDaysLeft != null && !B.thrustHit ? '(窗口剩 ' + B.thrustDaysLeft + ' 日)' : '') + '</div>'
@@ -1408,6 +1421,11 @@ function renderTrend() {
     h += lineChart('全市場收盤 > 20MA 比例 %(' + b.lastAbove + ' / ' + b.lastDenom + ',虛線 = 近一年 P10/P50/P90)', b.dates,
       [{ vals: b.above20, color: '#2962ff', w: 1.4, label: '' }], { refline: [{ v: P(0.1), label: 'P10' }, { v: P(0.5), label: 'P50' }, { v: P(0.9), label: 'P90' }], marks });
     lines.push({ label: '>20MA', vals: b.above20, fmt: v => v + '%' });
+    if (b.poolUp) {
+      h += lineChart('動能池內收盤站上上彎 MA20 %(目前 ' + b.poolUp.at(-1) + '%,池 ' + b.poolN.at(-1) + ' 檔;虛線 50% = 突破環境分界)', b.dates,
+        [{ vals: b.poolUp, color: '#26a269', w: 1.4, label: '' }], { refline: [{ v: 50, label: '50' }] });
+      lines.push({ label: '動能池', vals: b.poolUp, fmt: v => v + '%' });
+    }
     const ns = [...b.net].sort((x, y) => x - y);
     const q = p => Math.abs(ns[Math.floor(ns.length * p)]);
     const lim = Math.ceil(Math.max(q(0.03), q(0.97)) / 50) * 50 || 50;
