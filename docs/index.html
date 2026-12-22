@@ -1183,7 +1183,7 @@ async function runAI() {
     ({ default: Anthropic } = await import('https://esm.sh/@anthropic-ai/sdk@1.17.0'));
     const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
     const stream = client.beta.messages.stream({
-      model: 'claude-opus-5-5', max_tokens: 16000,
+      model: 'claude-opus-5-6', max_tokens: 16000,
       thinking: { type: 'adaptive' }, output_config: { effort: 'high' },
       betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',   // 安全分類器拒答時由 API 自動改用備援模型
       system: AI_SYSTEM,
@@ -1229,14 +1229,14 @@ function renderTrendDash() {
   const aiText = aiBusy ? aiBuf : cached?.text || '';
   let h = '<div class="td-wrap">';
   h += '<div class="td-head"><div><div class="td-k">市場趨勢 · ' + S.date + ' 收盤</div><h2 class="td-h1">燈號' + lightTxt + ' · 維持率' + (M.ratio != null ? Math.round(M.ratio) + '%' : '--') + ' · 廣度' + B.zone + (hit ? '(' + hit + ')' : '') + (S.pool.up != null ? ' · 動能池' + Math.round(S.pool.up) + '%' : '') + '</h2></div>'
-    + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><button id="tdAiBtn" class="td-btn"' + (aiBusy ? ' disabled' : '') + '>' + (aiBusy ? 'AI 分析中…' : cached ? '重新分析(Opus 5.5)' : 'AI 解讀今天(Opus 5.5)') + '</button>'
+    + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><button id="tdAiBtn" class="td-btn"' + (aiBusy ? ' disabled' : '') + '>' + (aiBusy ? 'AI 分析中…' : cached ? '重新分析(Opus 5.6)' : 'AI 解讀今天(Opus 5.6)') + '</button>'
     + '<span class="td-k">約 $0.1–0.3/次 · API key 只存在這台瀏覽器</span></div></div>';
   h += '<div class="td-row">'
     + '<div class="td-pill">' + dot(S.lightTone) + '<span><b>倉位</b>:' + { good: '燈號雙綠,不需降倉位', warn: '燈號雙紅,防守、降低倉位上限', flat: '燈號分歧,部分防守' }[S.lightTone] + '</span></div>'
     + '<div class="td-pill">' + dot(mTone) + '<span><b>60 日統計</b>(融資):' + statTxt + '</span></div>'
     + '<div class="td-pill">' + dot(hit ? 'good' : 'flat') + '<span><b>觸發訊號</b>:' + (hit || (armed ? '前置成立,尚未觸發' : '無')) + '</span></div></div>';
   if (aiBusy || aiErr || aiText) h += '<div class="td-card" style="border-color:var(--accent)"><div class="td-top"><span>AI 解讀</span><span class="td-k" style="font-weight:400">'
-    + (aiBusy ? 'Opus 5.5 分析中…' : cached ? 'Opus 5.5 · ' + new Date(cached.at).toLocaleString('zh-TW', { hour12: false }) : '') + '</span></div>'
+    + (aiBusy ? 'Opus 5.6 分析中…' : cached ? 'Opus 5.6 · ' + new Date(cached.at).toLocaleString('zh-TW', { hour12: false }) : '') + '</span></div>'
     + (aiErr ? '<div class="td-note" style="color:var(--warn)">' + esc(aiErr) + '</div>' : '')
     + '<div id="tdAiOut" class="td-out">' + esc(aiText) + '</div>'
     + '<div class="td-k">模型依當天數字生成,可能出錯;不是買賣指令。 <button id="tdAiForget" class="tvbtn" style="margin:0">清除 API key</button></div></div>';
