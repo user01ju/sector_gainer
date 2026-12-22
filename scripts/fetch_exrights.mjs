@@ -3,6 +3,7 @@
 // Usage:
 //   node scripts/fetch_exrights.mjs                 -> today (Asia/Taipei)
 //   node scripts/fetch_exrights.mjs --backfill 370  -> past N calendar days
+//   加 --strict:任一來源失敗就不存檔、exit 1(capital_stock_api 用;預設容錯,靠下一輪的回補自癒)
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -14,6 +15,7 @@ const OUT = process.env.EXRIGHTS_OUT || join(ROOT, 'data', 'exrights.csv');
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0', 'Accept': 'application/json' };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let failed = 0;   // 失敗的來源請求數(--strict 用)
 const num = s => {
   const v = parseFloat(String(s).replace(/,/g, ''));
   return Number.isFinite(v) ? v : null;
@@ -76,6 +78,7 @@ async function fetchRangeSources(start, end) {
         }
         if (n) process.stderr.write(`${src.tag} ${s}-${e}: ${n} rows\n`);
       } catch (err) {
+        failed++;
         process.stderr.write(`${src.tag} ${s}-${e}: ERROR ${err.message}\n`);
       }
       cur = new Date(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() + 1, 1));
@@ -144,6 +147,7 @@ async function main() {
         out.push(...rows);
         if (rows.length) process.stderr.write(`TPEX ${date}: ${rows.length}\n`);
       } catch (e) {
+        failed++;
         process.stderr.write(`TPEX ${date}: ERROR ${e.message}\n`);
       }
       await sleep(350);
@@ -151,6 +155,11 @@ async function main() {
     return out;
   })();
   const [rangeRows, dailyRows] = await Promise.all([fetchRangeSources(start, today), tpexDaily]);
+  if (failed && args.includes('--strict')) {
+    process.stderr.write(`${failed} 個來源請求失敗,--strict 不存檔\n`);
+    process.exitCode = 1;
+    return;
+  }
   for (const [date, id, ref] of [...rangeRows, ...dailyRows]) map.set(`${date}|${id}`, ref);
 
   save(map);
